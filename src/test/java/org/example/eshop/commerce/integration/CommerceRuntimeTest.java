@@ -9,7 +9,7 @@ class CommerceRuntimeTest {
         CommerceRuntimeController controller=new CommerceRuntimeController(jdbc);
         when(jdbc.queryForObject("SELECT DATABASE()",String.class)).thenReturn("furniture_shop");
         assertFalse(controller.runtime().isolatedData());
-        when(jdbc.queryForObject("SELECT DATABASE()",String.class)).thenReturn("furniture_shop_tv3_dev");
+        when(jdbc.queryForObject("SELECT DATABASE()",String.class)).thenReturn("furniture_shop_dev");
         assertTrue(controller.runtime().isolatedData());
         when(jdbc.queryForObject("SELECT DATABASE()",String.class)).thenReturn("furniture_shop_test_example");
         assertTrue(controller.runtime().isolatedData());

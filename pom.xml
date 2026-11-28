@@ -42,6 +42,14 @@
         </dependencies>
     </dependencyManagement>
     <dependencies>
+
+        <!-- Resend Email SDK -->
+        <dependency>
+            <groupId>com.resend</groupId>
+            <artifactId>resend-java</artifactId>
+            <version>4.30.0</version>
+        </dependency>
+
         <!-- Offline QR generation: no payee/order details sent to an image service. -->
         <dependency>
             <groupId>com.google.zxing</groupId>
@@ -167,6 +175,14 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!-- Ensure Lombok annotation processing runs automatically on JDK 23+ as well as JDK 17/21. -->
+                    <proc>full</proc>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>

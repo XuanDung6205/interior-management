@@ -78,7 +78,7 @@ export default function ReviewAdminPage() {
       {!data && !error ? <Loading text="Đang tải đánh giá…" /> : data?.items.length ? (
         <div className="order-section-body">
           {data.items.map(rev => (
-            <article className="tv5-review-card" key={rev.id}>
+            <article className="commerce-review-card" key={rev.id}>
               <div className="payment-record">
                 <div>
                   <strong>#{rev.id} · {rev.productName} ({rev.rating}/5 ★)</strong>
@@ -100,7 +100,7 @@ export default function ReviewAdminPage() {
                   disabled={busyId === rev.id}
                 />
               </div>
-              <div className="tv5-row-actions">
+              <div className="commerce-row-actions">
                 <button className="button" disabled={busyId === rev.id} onClick={() => moderate(rev, 'APPROVED')}>Duyệt hiển thị</button>
                 <button className="button secondary" disabled={busyId === rev.id} onClick={() => moderate(rev, 'HIDDEN')}>Ẩn</button>
                 <button className="text-button destructive" disabled={busyId === rev.id} onClick={() => moderate(rev, 'REJECTED')}>Từ chối</button>

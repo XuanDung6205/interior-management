@@ -11,7 +11,7 @@ const definitiveErrors = new Set(['INVALID_DISPATCH', 'VALIDATION_ERROR', 'IDEMP
 export default function OrderDispatchPage() {
   const { api, session } = useCommerce();
   const client = useMemo(() => inventoryApi(api), [api]);
-  const storageKey = `tv4.dispatch.pending.${session.user.id}`;
+  const storageKey = `commerce.inventory.dispatch.pending.${session.user.id}`;
   const [pending, setPending] = useState(() => {
     try { return JSON.parse(sessionStorage.getItem(storageKey)); } catch { return null; }
   });

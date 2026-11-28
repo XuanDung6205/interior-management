@@ -1,7 +1,7 @@
 package org.example.eshop.commerce.inventory;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.port.CommerceActor;
 import org.example.eshop.commerce.port.CurrentActorPort;
 import org.example.eshop.commerce.port.InventoryPort;
@@ -33,7 +33,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@EnabledIfEnvironmentVariable(named = "TV3_TEST_DB_URL", matches = ".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named = "COMMERCE_TEST_DB_URL", matches = ".*furniture_shop_test_.*")
 @SpringJUnitConfig(OrderDispatchTest.Config.class)
 class OrderDispatchTest {
     private static final long ACTOR = 931001;
@@ -48,10 +48,10 @@ class OrderDispatchTest {
     @Import({OrderDispatchService.class, ShipmentLifecycleService.class, ShipmentScheduleService.class,
         OrderCompletionPolicy.class, OrderLifecycleService.class,
         OrderStore.class, OrderAdminAccess.class, OrderLifecyclePolicy.class, AdminOrderQueryService.class,
-        OrderQueryService.class, OrderCancellationService.class, JdbcOrderAuditAdapter.class, Tv5Cache.class})
+        OrderQueryService.class, OrderCancellationService.class, JdbcOrderAuditAdapter.class, CommerceReadCache.class})
     static class Config {
         @Bean DataSource dataSource() {
-            return new DriverManagerDataSource(System.getenv("TV3_TEST_DB_URL"),
+            return new DriverManagerDataSource(System.getenv("COMMERCE_TEST_DB_URL"),
                     System.getenv().getOrDefault("DB_USERNAME", "root"), System.getenv("DB_PASSWORD"));
         }
         @Bean JdbcTemplate jdbc(DataSource source) { return new JdbcTemplate(source); }
@@ -127,16 +127,16 @@ class OrderDispatchTest {
     @BeforeEach void fixture() {
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).startsWith("furniture_shop_test_");
         cleanup();
-        jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(931001,'tv4-dispatch-staff','tv4-dispatch-staff@example.invalid','hash','Staff'),(931002,'tv4-dispatch-owner','tv4-dispatch-owner@example.invalid','hash','Owner')");
-        jdbc.update("INSERT INTO categories(id,name,slug) VALUES(931001,'TV4 Dispatch','tv4-dispatch')");
-        jdbc.update("INSERT INTO products(id,category_id,name,slug,status) VALUES(931001,931001,'TV4 Chair','tv4-chair','ACTIVE')");
-        jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price,status) VALUES(931001,931001,'TV4-CHAIR-TEST','default','Default',100.00,'ACTIVE')");
-        jdbc.update("INSERT INTO warehouses(id,code,name,is_active) VALUES(931001,'TV4-DISPATCH','Dispatch',1)");
+        jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(931001,'inv-dispatch-staff','inv-dispatch-staff@example.invalid','hash','Staff'),(931002,'inv-dispatch-owner','inv-dispatch-owner@example.invalid','hash','Owner')");
+        jdbc.update("INSERT INTO categories(id,name,slug) VALUES(931001,'Inventory Dispatch','inv-dispatch')");
+        jdbc.update("INSERT INTO products(id,category_id,name,slug,status) VALUES(931001,931001,'Inventory Chair','inv-chair','ACTIVE')");
+        jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price,status) VALUES(931001,931001,'INV-CHAIR-TEST','default','Default',100.00,'ACTIVE')");
+        jdbc.update("INSERT INTO warehouses(id,code,name,is_active) VALUES(931001,'INV-DISPATCH','Dispatch',1)");
         jdbc.update("INSERT INTO inventory_balances(warehouse_id,variant_id,on_hand_quantity,reserved_quantity) VALUES(931001,931001,10,4)");
-        jdbc.update("INSERT INTO orders(id,order_number,user_id,idempotency_key,status,subtotal,grand_total) VALUES(931001,'TV4-ORDER-931001',931002,'tv4-order-key-931001','CONFIRMED',400.00,400.00)");
-        jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price) VALUES(931001,931001,931001,931001,'TV4 Chair','Default','TV4-CHAIR-TEST',4,100.00)");
+        jdbc.update("INSERT INTO orders(id,order_number,user_id,idempotency_key,status,subtotal,grand_total) VALUES(931001,'INV-ORDER-931001',931002,'inv-order-key-931001','CONFIRMED',400.00,400.00)");
+        jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price) VALUES(931001,931001,931001,931001,'Inventory Chair','Default','INV-CHAIR-TEST',4,100.00)");
         jdbc.update("INSERT INTO inventory_reservations(order_item_id,warehouse_id,variant_id,quantity) VALUES(931001,931001,931001,4)");
-        jdbc.update("INSERT INTO payments(order_id,method,provider,idempotency_key,amount,currency,status) VALUES(931001,'COD','COD','tv4-payment-key-931001',400.00,'VND','PENDING')");
+        jdbc.update("INSERT INTO payments(order_id,method,provider,idempotency_key,amount,currency,status) VALUES(931001,'COD','COD','inv-payment-key-931001',400.00,'VND','PENDING')");
     }
 
     @AfterEach void cleanup() {
@@ -160,7 +160,7 @@ class OrderDispatchTest {
         jdbc.update("DELETE FROM users WHERE id IN (?,?)", ACTOR, OWNER);
     }
 
-    private OrderDispatchRequest request() { return new OrderDispatchRequest(WAREHOUSE, "Nội bộ", "TV4-VAN-001", "Giao chiều nay"); }
+    private OrderDispatchRequest request() { return new OrderDispatchRequest(WAREHOUSE, "Nội bộ", "INV-VAN-001", "Giao chiều nay"); }
 
     @Test void dispatchConsumesHeldStockAndReplayDoesNotShipTwice() {
         assertThat(service.queue(0, 20).items()).anyMatch(item -> item.orderId() == ORDER && item.remainingQuantity() == 4);
@@ -184,7 +184,7 @@ class OrderDispatchTest {
     }
 
     @Test void twoOrderLinesWithSameSkuUpdateOneBalanceOnce() {
-        jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price) VALUES(931002,931001,931001,931001,'TV4 Chair','Default','TV4-CHAIR-TEST',2,100.00)");
+        jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price) VALUES(931002,931001,931001,931001,'Inventory Chair','Default','INV-CHAIR-TEST',2,100.00)");
         jdbc.update("INSERT INTO inventory_reservations(order_item_id,warehouse_id,variant_id,quantity) VALUES(931002,931001,931001,2)");
         jdbc.update("UPDATE inventory_balances SET reserved_quantity=6 WHERE warehouse_id=? AND variant_id=?", WAREHOUSE, VARIANT);
         var result = service.dispatch(ORDER, request(), "dispatch-request-005");
@@ -264,11 +264,11 @@ class OrderDispatchTest {
         collectPayment();
         jdbc.update("UPDATE inventory_reservations SET quantity=2 WHERE order_item_id=?", ITEM);
         jdbc.update("UPDATE inventory_balances SET reserved_quantity=2 WHERE warehouse_id=? AND variant_id=?", WAREHOUSE, VARIANT);
-        jdbc.update("INSERT INTO warehouses(id,code,name,is_active) VALUES(931002,'TV4-DISPATCH-2','Second',1)");
+        jdbc.update("INSERT INTO warehouses(id,code,name,is_active) VALUES(931002,'INV-DISPATCH-2','Second',1)");
         jdbc.update("INSERT INTO inventory_balances(warehouse_id,variant_id,on_hand_quantity,reserved_quantity) VALUES(931002,931001,5,2)");
         jdbc.update("INSERT INTO inventory_reservations(order_item_id,warehouse_id,variant_id,quantity) VALUES(931001,931002,931001,2)");
         long first = service.dispatch(ORDER, request(), "dispatch-request-009").shipmentId();
-        long second = service.dispatch(ORDER, new OrderDispatchRequest(931002L,"Nội bộ","TV4-VAN-002","Đợt hai"), "dispatch-request-010").shipmentId();
+        long second = service.dispatch(ORDER, new OrderDispatchRequest(931002L,"Nội bộ","INV-VAN-002","Đợt hai"), "dispatch-request-010").shipmentId();
         lifecycle.changeStatus(first, new ShipmentStatusRequest("DELIVERED", "Đợt một đã giao"), "delivery-request-008");
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?", String.class, ORDER)).isEqualTo("PROCESSING");
         lifecycle.changeStatus(second, new ShipmentStatusRequest("DELIVERED", "Đợt hai đã giao"), "delivery-request-009");
@@ -342,11 +342,11 @@ class OrderDispatchTest {
         jdbc.update("UPDATE orders SET assembly_requested=1,subtotal=600,grand_total=600 WHERE id=?",ORDER);
         jdbc.update("UPDATE payments SET amount=600 WHERE order_id=? AND status='PENDING'",ORDER);
         jdbc.update("UPDATE order_items SET assembly_required=1 WHERE id=?",ITEM);
-        jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price,assembly_required) VALUES(931002,931001,931001,931001,'TV4 Chair','Default','TV4-CHAIR-TEST',2,100,0)");
-        jdbc.update("INSERT INTO warehouses(id,code,name,is_active) VALUES(931002,'TV4-DISPATCH-2','Second',1)");
+        jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price,assembly_required) VALUES(931002,931001,931001,931001,'Inventory Chair','Default','INV-CHAIR-TEST',2,100,0)");
+        jdbc.update("INSERT INTO warehouses(id,code,name,is_active) VALUES(931002,'INV-DISPATCH-2','Second',1)");
         jdbc.update("INSERT INTO inventory_balances(warehouse_id,variant_id,on_hand_quantity,reserved_quantity) VALUES(931002,931001,5,2)");
         jdbc.update("INSERT INTO inventory_reservations(order_item_id,warehouse_id,variant_id,quantity) VALUES(931002,931002,931001,2)");
-        long ordinary=service.dispatch(ORDER,new OrderDispatchRequest(931002L,"Nội bộ","TV4-NO-ASSEMBLY","Không cần lắp"),"warehouse-no-assembly").shipmentId();
+        long ordinary=service.dispatch(ORDER,new OrderDispatchRequest(931002L,"Nội bộ","INV-NO-ASSEMBLY","Không cần lắp"),"warehouse-no-assembly").shipmentId();
         long technical=service.dispatch(ORDER,request(),"warehouse-with-assembly").shipmentId();
         assertThat(jdbc.queryForObject("SELECT installation_required FROM shipments WHERE id=?",Boolean.class,ordinary)).isFalse();
         assertThat(jdbc.queryForObject("SELECT installation_required FROM shipments WHERE id=?",Boolean.class,technical)).isTrue();

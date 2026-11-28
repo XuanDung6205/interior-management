@@ -25,12 +25,12 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppC
 
 @SpringBootTest(classes=CommerceApplication.class)
 @ActiveProfiles("commerce")
-@TestPropertySource(properties={"commerce.jobs.enabled=false","commerce.catalog.cache.enabled=false","commerce.tv5.cache.redis-enabled=false"})
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL",matches=".*furniture_shop_test_.*")
+@TestPropertySource(properties={"commerce.jobs.enabled=false","commerce.catalog.cache.enabled=false","commerce.cache.redis-enabled=false"})
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 @Transactional
 class CatalogIntegrationTest {
     @DynamicPropertySource static void properties(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url",()->System.getenv("TV3_TEST_DB_URL"));
+        r.add("spring.datasource.url",()->System.getenv("COMMERCE_TEST_DB_URL"));
         r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));
         r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));
     }

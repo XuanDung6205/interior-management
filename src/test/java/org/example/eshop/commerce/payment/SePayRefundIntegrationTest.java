@@ -29,9 +29,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @TestPropertySource(properties="commerce.jobs.enabled=false")
 @SpringBootTest(classes=CommerceApplication.class,properties={"commerce.payments.sepay.enabled=true","commerce.payments.sepay.refunds-enabled=true","commerce.payments.sepay.api-token=unit-test-token","commerce.payments.sepay.webhook-secret=test-only-hmac-key-at-least-32-characters","commerce.payments.sepay.account-number=0000000001","commerce.payments.sepay.account-holder=TEST ACCOUNT"})
 @ActiveProfiles("commerce")
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL",matches=".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 class SePayRefundIntegrationTest {
-    @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("TV3_TEST_DB_URL"));r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));}
+    @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("COMMERCE_TEST_DB_URL"));r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));}
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
     @Autowired WebApplicationContext context;
@@ -42,7 +42,7 @@ class SePayRefundIntegrationTest {
     final CommercePrincipal customer=new CommercePrincipal(102L,"customer","Customer",null,Set.of("CUSTOMER"));
     static final String TX="a1b2c3d4-e5f6-7890-abcd-ef1234567890",BANK="b1b2c3d4-e5f6-7890-abcd-ef1234567890",REF="BANK-ORIGINAL-123";
     @BeforeEach void setup(){
-        assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));db.execute("DROP TRIGGER IF EXISTS tv3_refund_audit_fail");
+        assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));db.execute("DROP TRIGGER IF EXISTS commerce_refund_audit_fail");
         for(String t:List.of("audit_logs","refunds","return_items","return_requests","payment_events","payments","shipment_items","shipments","inventory_movements","inventory_reservations","coupon_redemptions","order_status_history","order_addresses","order_items","orders","cart_items","carts","coupons","user_addresses","inventory_balances","product_images","variant_materials","product_variants","products","categories","user_roles","users"))db.update("DELETE FROM "+t);
         for(var actor:List.of(admin,customer)){db.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",actor.id(),actor.getUsername(),actor.getUsername()+"@example.invalid","unused",actor.getUsername());db.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",actor.id(),actor.roles().iterator().next());}
         db.update("INSERT INTO orders(id,order_number,user_id,idempotency_key,status,subtotal,grand_total) VALUES(1001,'RF-ORDER-1001',102,'refund-order-1001','CANCELLED',100000,100000)");
@@ -112,8 +112,8 @@ class SePayRefundIntegrationTest {
     }
     @Test void auditFailureAfterProviderSuccessKeepsRecoverableIntentAndRetriesSameKey()throws Exception{
         when(provider.refundRequest(eq(TX),eq(50000L),anyString())).thenReturn(proof("succeeded",50000));
-        db.execute("CREATE TRIGGER tv3_refund_audit_fail BEFORE INSERT ON audit_logs FOR EACH ROW BEGIN IF NEW.action='SEPAY_REFUND_SUCCEEDED' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced provider refund audit failure'; END IF; END");
-        try{assertThrows(Exception.class,()->submit(200));}finally{db.execute("DROP TRIGGER tv3_refund_audit_fail");}
+        db.execute("CREATE TRIGGER commerce_refund_audit_fail BEFORE INSERT ON audit_logs FOR EACH ROW BEGIN IF NEW.action='SEPAY_REFUND_SUCCEEDED' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced provider refund audit failure'; END IF; END");
+        try{assertThrows(Exception.class,()->submit(200));}finally{db.execute("DROP TRIGGER commerce_refund_audit_fail");}
         String key=db.queryForObject("SELECT sepay_request_key FROM refunds WHERE id=1001",String.class);assertNotNull(key);assertEquals("PENDING",db.queryForObject("SELECT status FROM refunds WHERE id=1001",String.class));assertNull(db.queryForObject("SELECT provider_refund_id FROM refunds WHERE id=1001",String.class));
         db.update("UPDATE refunds SET sepay_lease_until=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id=1001");assertEquals("SUCCEEDED",item(sync()).get("status").asText());verify(provider,times(2)).refundRequest(TX,50000L,key);
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE action='SEPAY_REFUND_SUCCEEDED'",Integer.class));

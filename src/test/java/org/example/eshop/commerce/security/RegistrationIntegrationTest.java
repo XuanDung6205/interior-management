@@ -1,6 +1,7 @@
 package org.example.eshop.commerce.security;
 
 import org.example.eshop.commerce.CommerceApplication;
+import org.example.eshop.service.EmailService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,14 +13,19 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+import org.mockito.ArgumentCaptor;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,16 +37,17 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 @SpringBootTest(classes = CommerceApplication.class)
 @ActiveProfiles("commerce")
 @TestPropertySource(properties = "commerce.jobs.enabled=false")
-@EnabledIfEnvironmentVariable(named = "TV3_TEST_DB_URL", matches = ".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named = "COMMERCE_TEST_DB_URL", matches = ".*furniture_shop_test_.*")
 class RegistrationIntegrationTest {
     @DynamicPropertySource static void properties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> System.getenv("TV3_TEST_DB_URL"));
+        registry.add("spring.datasource.url", () -> System.getenv("COMMERCE_TEST_DB_URL"));
         registry.add("spring.datasource.username", () -> System.getenv().getOrDefault("DB_USERNAME", "root"));
         registry.add("spring.datasource.password", () -> System.getenv("DB_PASSWORD"));
     }
 
     @Autowired WebApplicationContext context;
     @Autowired JdbcTemplate jdbc;
+    @MockitoBean EmailService emails;
     MockMvc mvc;
     final List<String> created = new ArrayList<>();
 
@@ -135,6 +142,61 @@ class RegistrationIntegrationTest {
                 SELECT COUNT(*) FROM audit_logs WHERE entity_type='USER'
                   AND entity_id=(SELECT CAST(id AS CHAR) FROM users WHERE username=?)
                   AND (before_data LIKE '%secret-pass-123%' OR after_data LIKE '%new-secret-123%')
+                """, Integer.class, username));
+    }
+
+    @Test void passwordResetEmailIsNeutralAndItsTokenCanBeUsedOnlyOnce() throws Exception {
+        String username = username();
+        String email = username + "@example.invalid";
+        mvc.perform(post("/api/session/register").with(csrf()).contentType("application/json")
+                        .content(body(username, email, "secret-pass-123", "secret-pass-123")))
+                .andExpect(status().isCreated());
+
+        String genericMessage = mvc.perform(post("/api/session/password/forgot").with(csrf())
+                        .contentType("application/json").content("{\"email\":\"" + email + "\"}"))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.message").exists())
+                .andReturn().getResponse().getContentAsString();
+        ArgumentCaptor<String> resetLink = ArgumentCaptor.forClass(String.class);
+        verify(emails).sendPasswordResetEmail(eq(email), resetLink.capture());
+        String rawQuery = URI.create(resetLink.getValue()).getRawQuery();
+        assertNotNull(rawQuery);
+        String token = rawQuery.substring("token=".length());
+        String storedTokenHash = jdbc.queryForObject("""
+                SELECT token_hash FROM password_reset_tokens
+                WHERE user_id=(SELECT id FROM users WHERE username=?)
+                """, String.class, username);
+        assertNotEquals(token, storedTokenHash);
+        assertTrue(storedTokenHash.matches("[0-9a-f]{64}"));
+
+        mvc.perform(post("/api/session/password/forgot").with(csrf())
+                        .contentType("application/json")
+                        .content("{\"email\":\"missing-" + email + "\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(content().json(genericMessage));
+        verifyNoMoreInteractions(emails);
+
+        String resetBody = "{\"token\":\"" + token + "\",\"newPassword\":\"new-secret-123\",\"confirmPassword\":\"new-secret-123\"}";
+        mvc.perform(post("/api/session/password/reset").with(csrf())
+                        .contentType("application/json").content(resetBody))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/session/password/reset").with(csrf())
+                        .contentType("application/json").content(resetBody))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/session/login").with(csrf())
+                        .param("username", username).param("password", "secret-pass-123"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/session/login").with(csrf())
+                        .param("username", username).param("password", "new-secret-123"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.authenticated").value(true));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM audit_logs WHERE entity_type='USER'
+                  AND entity_id=(SELECT CAST(id AS CHAR) FROM users WHERE username=?)
+                  AND action='USER_PASSWORD_RESET'
+                """, Integer.class, username));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM audit_logs WHERE entity_type='USER'
+                  AND entity_id=(SELECT CAST(id AS CHAR) FROM users WHERE username=?)
+                  AND (before_data LIKE '%new-secret-123%' OR after_data LIKE '%new-secret-123%')
                 """, Integer.class, username));
     }
 

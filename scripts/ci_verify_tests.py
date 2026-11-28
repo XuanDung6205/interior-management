@@ -15,7 +15,7 @@ def summarize(source, reports):
     required = set()
     for java in Path(source).rglob("*.java"):
         content = java.read_text(encoding="utf-8")
-        if re.search(r'@EnabledIfEnvironmentVariable\s*\(\s*named\s*=\s*"(?:TV3|LEGACY)_TEST_DB_URL"', content):
+        if re.search(r'@EnabledIfEnvironmentVariable\s*\(\s*named\s*=\s*"(?:COMMERCE|LEGACY)_TEST_DB_URL"', content):
             package = re.search(r"\bpackage\s+([\w.]+)\s*;", content)
             if package is None:
                 raise ValueError("Database test source has no package")

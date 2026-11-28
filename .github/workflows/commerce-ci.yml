@@ -1,9 +1,9 @@
-name: TV3 commerce CI
+name: Commerce CI
 
 on:
   pull_request:
   push:
-    branches: [main, Nhon, 'feat/**']
+    branches: [main, 'feat/**']
   workflow_dispatch:
 
 permissions:
@@ -39,8 +39,8 @@ jobs:
       DB_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}-disposable
       DB_URL: jdbc:mariadb://127.0.0.1:3306/furniture_shop_test_legacy_ci
       LEGACY_TEST_DB_URL: jdbc:mariadb://127.0.0.1:3306/furniture_shop_test_legacy_ci
-      TV3_DEMO_PASSWORD: demo-${{ github.run_id }}-${{ github.run_attempt }}-disposable
-      TV3_TEST_DB_URL: jdbc:mariadb://127.0.0.1:3306/furniture_shop_test_tv3_policy_ci
+      DEMO_PASSWORD: demo-${{ github.run_id }}-${{ github.run_attempt }}-disposable
+      COMMERCE_TEST_DB_URL: jdbc:mariadb://127.0.0.1:3306/furniture_shop_test_commerce_ci
       COMMERCE_JOBS_ENABLED: 'false'
       CATALOG_CACHE_ENABLED: 'false'
       VECTOR_ENABLED: 'false'
@@ -51,8 +51,8 @@ jobs:
       SEPAY_ACCOUNT_HOLDER: SANDBOX CI TEST
       GEMINI_EMBEDDING_LIVE_TEST: 'false'
       GEMINI_API_KEY: offline-test-placeholder
-      TV3_E2E_BASE_URL: http://127.0.0.1:8080
-      TV3_E2E_CHANNEL: chromium
+      E2E_BASE_URL: http://127.0.0.1:8080
+      E2E_CHANNEL: chromium
     defaults:
       run:
         shell: bash
@@ -66,7 +66,7 @@ jobs:
         run: |
           python - <<'PY'
           import base64, os, secrets
-          for name in ('DB_PASSWORD', 'TV3_DEMO_PASSWORD'):
+          for name in ('DB_PASSWORD', 'DEMO_PASSWORD'):
               print('::add-mask::' + os.environ[name])
           value = base64.b64encode(secrets.token_bytes(32)).decode('ascii')
           print('::add-mask::' + value)
@@ -94,14 +94,14 @@ jobs:
 
       - name: Use matching MariaDB 12.2 client tools from the disposable service
         env:
-          TV3_MARIADB_CONTAINER: ${{ job.services.mariadb.id }}
+          MARIADB_CONTAINER: ${{ job.services.mariadb.id }}
         run: |
           python - <<'PY'
           import os
           from pathlib import Path
-          directory = Path(os.environ['RUNNER_TEMP']) / 'tv3-db-tools'
+          directory = Path(os.environ['RUNNER_TEMP']) / 'commerce-db-tools'
           directory.mkdir()
-          container = os.environ['TV3_MARIADB_CONTAINER']
+          container = os.environ['MARIADB_CONTAINER']
           if not container.isalnum():
               raise SystemExit('Invalid service container identifier')
           for name in ('mariadb', 'mariadb-dump'):
@@ -118,13 +118,11 @@ jobs:
 
       - name: Provision registered schema and verify the exact latest InnoDB inventory
         run: |
-          python scripts/tv3_database.py create --database furniture_shop_test_tv3_policy_ci --client mariadb
+          python scripts/db_manage.py create --database furniture_shop_test_commerce_ci --client mariadb
           # A second additive pass proves repeatability without replacing data.
-          python scripts/tv3_database.py migrate --database furniture_shop_test_tv3_policy_ci --client mariadb
-          python scripts/tv3_database.py verify --database furniture_shop_test_tv3_policy_ci --client mariadb
+          python scripts/db_manage.py migrate --database furniture_shop_test_commerce_ci --client mariadb
+          python scripts/db_manage.py verify --database furniture_shop_test_commerce_ci --client mariadb
           export MYSQL_PWD="$DB_PASSWORD"
-          # EshopApplicationTests loads the separate legacy context. It needs a
-          # own guarded create-drop schema, never the commerce database.
           mariadb --protocol=tcp --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" --execute="CREATE DATABASE furniture_shop_test_legacy_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 
       - name: Run complete Java regression with real MariaDB
@@ -134,7 +132,7 @@ jobs:
       - name: Require database integration tests to have executed
         run: |
           python scripts/ci_verify_tests.py
-          cp target/ci-results/java-summary.json "$RUNNER_TEMP/tv3-java-summary.json"
+          cp target/ci-results/java-summary.json "$RUNNER_TEMP/commerce-java-summary.json"
 
       - name: Install frontend dependencies and test React
         working-directory: frontend
@@ -145,21 +143,21 @@ jobs:
       - name: Build portable demo JAR and checksum
         timeout-minutes: 10
         run: |
-          python scripts/tv3_release.py build
+          python scripts/release.py build
           mkdir -p target/ci-results
-          cp "$RUNNER_TEMP/tv3-java-summary.json" target/ci-results/java-summary.json
+          cp "$RUNNER_TEMP/commerce-java-summary.json" target/ci-results/java-summary.json
 
       - name: Seed fresh packaged-demo fixtures
         run: |
-          python scripts/tv3_database.py create --database furniture_shop_test_ci_demo --client mariadb
-          python scripts/tv3_database.py seed --database furniture_shop_test_ci_demo --client mariadb
+          python scripts/db_manage.py create --database furniture_shop_test_ci_demo --client mariadb
+          python scripts/db_manage.py seed --database furniture_shop_test_ci_demo --client mariadb
           DB_NAME=furniture_shop_test_ci_demo python scripts/seed_demo_catalog.py
 
       - name: Verify backup and recovery into a new disposable database
         timeout-minutes: 5
         run: |
-          python scripts/tv3_backup.py backup --database furniture_shop_test_ci_demo --output "$RUNNER_TEMP/tv3-private-backup" --client mariadb --dump-client mariadb-dump
-          python scripts/tv3_backup.py restore --backup "$RUNNER_TEMP/tv3-private-backup" --target furniture_shop_test_restore_ci --client mariadb --dump-client mariadb-dump
+          python scripts/db_backup.py backup --database furniture_shop_test_ci_demo --output "$RUNNER_TEMP/commerce-private-backup" --client mariadb --dump-client mariadb-dump
+          python scripts/db_backup.py restore --backup "$RUNNER_TEMP/commerce-private-backup" --target furniture_shop_test_restore_ci --client mariadb --dump-client mariadb-dump
 
       - name: Install Chromium for packaged browser tests
         working-directory: frontend
@@ -167,8 +165,8 @@ jobs:
 
       - name: Start packaged demo and verify routes, assets and API
         run: |
-          python scripts/tv3_release.py run --database furniture_shop_test_restore_ci --port 8080 > "$RUNNER_TEMP/tv3-app.log" 2>&1 &
-          echo "$!" > "$RUNNER_TEMP/tv3-app.pid"
+          python scripts/release.py run --database furniture_shop_test_restore_ci --port 8080 > "$RUNNER_TEMP/commerce-app.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/commerce-app.pid"
           python scripts/ci_packaged_smoke.py --timeout 120
 
       - name: Run complete browser regression against the packaged JAR
@@ -179,14 +177,14 @@ jobs:
       - name: Stop packaged app
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/tv3-app.pid" ]; then
-            kill "$(cat "$RUNNER_TEMP/tv3-app.pid")" 2>/dev/null || true
+          if [ -f "$RUNNER_TEMP/commerce-app.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/commerce-app.pid")" 2>/dev/null || true
           fi
 
       - name: Upload only sanitized summaries and verified demo files
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: tv3-demo-${{ github.run_id }}-${{ github.run_attempt }}
+          name: commerce-demo-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: 7
           if-no-files-found: error
           path: |

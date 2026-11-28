@@ -28,8 +28,8 @@ WORKDIR /workspace
 RUN pip install --no-cache-dir PyMySQL==1.1.2 bcrypt==4.3.0
 COPY scripts/ scripts/
 COPY docs/database/ docs/database/
-COPY frontend/public/images/catalog/ frontend/public/images/catalog/
-ENTRYPOINT ["python", "scripts/tv2_docker.py"]
+COPY frontend/public/images/ frontend/public/images/
+ENTRYPOINT ["python", "scripts/docker_db.py"]
 
 FROM eclipse-temurin:21-jre-alpine AS app
 WORKDIR /app

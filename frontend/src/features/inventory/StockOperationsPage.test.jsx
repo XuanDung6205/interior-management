@@ -35,11 +35,11 @@ it('retries a transfer with identical body and key after an uncertain response',
   await user.type(screen.getByLabelText('Lý do'), 'Bổ sung kho tây');
   await user.click(screen.getByRole('button', { name: 'Xác nhận biến động' }));
   await screen.findByText('Mất kết nối khi chuyển kho');
-  expect(sessionStorage.getItem('tv4.stock.pending.7')).toContain('stock-request-key-001');
+  expect(sessionStorage.getItem('commerce.inventory.stock.pending.7')).toContain('stock-request-key-001');
   await user.click(screen.getByRole('button', { name: 'Kiểm tra và gửi lại' }));
   await screen.findByText(/Thao tác đã được ghi nhận trước đó/);
   expect(calls).toHaveLength(2);
   expect(calls[0].headers['Idempotency-Key']).toBe(calls[1].headers['Idempotency-Key']);
   expect(calls[0].body).toEqual(calls[1].body);
-  await waitFor(() => expect(sessionStorage.getItem('tv4.stock.pending.7')).toBeNull());
+  await waitFor(() => expect(sessionStorage.getItem('commerce.inventory.stock.pending.7')).toBeNull());
 });

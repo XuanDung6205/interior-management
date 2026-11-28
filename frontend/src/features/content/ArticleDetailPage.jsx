@@ -35,23 +35,23 @@ export default function ArticleDetailPage() {
     <ErrorNotice error={error} onRetry={() => setRevision(v => v + 1)} />
     {!article && !error && <Loading text="Đang tải bài viết…" />}
     {article && (
-      <article className="panel tv5-article-detail">
+      <article className="panel commerce-article-detail">
         <span className="eyebrow">
           {article.authorName} · {article.publishedAt ? formatDate(article.publishedAt) : 'Đã xuất bản'}
         </span>
         <h1>{article.title}</h1>
-        {article.summary && <p className="muted tv5-article-summary">{article.summary}</p>}
+        {article.summary && <p className="muted commerce-article-summary">{article.summary}</p>}
         {article.coverImageUrl && (
-          <div className="tv5-article-cover">
+          <div className="commerce-article-cover">
             <ProductImage src={article.coverImageUrl} name={article.title} />
           </div>
         )}
-        <div className="tv5-article-body">
+        <div className="commerce-article-body">
           {article.content.split(/\n{2,}/).map((paragraph, index) => (
             <p key={index}>{paragraph}</p>
           ))}
         </div>
-        <div className="tv5-article-footer">
+        <div className="commerce-article-footer">
           <Link to="/articles" className="inline-link">← Quay lại danh sách bài viết</Link>
         </div>
       </article>

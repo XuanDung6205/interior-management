@@ -18,8 +18,8 @@ const scheduleErrors = new Set(['INVALID_SHIPMENT_SCHEDULE', 'VALIDATION_ERROR',
 export default function ShipmentLifecyclePage() {
   const { api, session } = useCommerce();
   const client = useMemo(() => inventoryApi(api), [api]);
-  const storageKey = `tv4.shipment.pending.${session.user.id}`;
-  const scheduleStorageKey = `tv4.shipment.schedule.pending.${session.user.id}`;
+  const storageKey = `commerce.inventory.shipment.pending.${session.user.id}`;
+  const scheduleStorageKey = `commerce.inventory.shipment.schedule.pending.${session.user.id}`;
   const [pending, setPending] = useState(() => {
     try { return JSON.parse(sessionStorage.getItem(storageKey)); } catch { return null; }
   });

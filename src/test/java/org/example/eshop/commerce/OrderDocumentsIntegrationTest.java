@@ -24,11 +24,11 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @SpringBootTest(classes=CommerceApplication.class)
 @ActiveProfiles("commerce")
 @TestPropertySource(properties="commerce.jobs.enabled=false")
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL",matches=".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 @Transactional
 class OrderDocumentsIntegrationTest {
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url",()->System.getenv("TV3_TEST_DB_URL"));
+        r.add("spring.datasource.url",()->System.getenv("COMMERCE_TEST_DB_URL"));
         r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));
         r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));
     }

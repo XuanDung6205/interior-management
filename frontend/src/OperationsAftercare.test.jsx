@@ -120,7 +120,7 @@ it('keeps installation proof frozen across authentication failure and replays af
   expect(replay).toEqual(firstProof);
 });
 it('isolates saved return attempts from another authenticated actor', async () => {
-  sessionStorage.setItem('tv3.aftercare.99.order.42.request', JSON.stringify({ pending: { key: 'foreign-key', body: { reason: 'private', items: [{ orderItemId: 13, quantity: 1 }] } }, draft: { reason: 'private', quantities: { 13: 1 } } }));
+  sessionStorage.setItem('commerce.aftercare.99.order.42.request', JSON.stringify({ pending: { key: 'foreign-key', body: { reason: 'private', items: [{ orderItemId: 13, quantity: 1 }] } }, draft: { reason: 'private', quantities: { 13: 1 } } }));
   mount('/orders/42/returns');
   await screen.findByLabelText('Lý do trả hàng');
   expect(screen.queryByText('private')).not.toBeInTheDocument();

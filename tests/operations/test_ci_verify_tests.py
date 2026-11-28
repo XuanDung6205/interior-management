@@ -22,7 +22,7 @@ class VerifyTestsTest(unittest.TestCase):
         self.source.mkdir()
         self.reports.mkdir()
         (self.source / "DatabaseTest.java").write_text('''package example;
-@EnabledIfEnvironmentVariable(named = "TV3_TEST_DB_URL", matches = ".*test_.*")
+@EnabledIfEnvironmentVariable(named = "COMMERCE_TEST_DB_URL", matches = ".*test_.*")
 class DatabaseTest {}''')
 
     def report(self, cases):
@@ -82,7 +82,7 @@ class LegacyTests {}''')
 
     def test_rejects_skipped_legacy_database_context(self):
         original = self.source / "DatabaseTest.java"
-        original.write_text(original.read_text().replace("TV3_TEST_DB_URL", "LEGACY_TEST_DB_URL"))
+        original.write_text(original.read_text().replace("COMMERCE_TEST_DB_URL", "LEGACY_TEST_DB_URL"))
         self.report('<testcase classname="example.DatabaseTest" name="test"><skipped/></testcase>')
         with self.assertRaisesRegex(ValueError, "skipped"):
             self.module.summarize(self.source, self.reports)

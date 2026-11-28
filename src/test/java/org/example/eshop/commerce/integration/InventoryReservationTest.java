@@ -10,7 +10,7 @@ import java.util.Set;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.*;
 
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL",matches=".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 class InventoryReservationTest extends CheckoutAdapterFixture {
     @Test void writersRequireAnExistingCallerTransaction() {
         assertThatThrownBy(() -> inventory.reserve(List.of(new ReservationLine(ITEM,VARIANT,1)))).isInstanceOf(IllegalTransactionStateException.class);

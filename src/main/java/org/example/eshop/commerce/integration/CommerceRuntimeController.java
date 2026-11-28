@@ -10,7 +10,7 @@ public class CommerceRuntimeController {
     public record RuntimeInfo(String application,boolean isolatedData){}
     @GetMapping("/api/commerce/runtime") public RuntimeInfo runtime(){
         String database=jdbc.queryForObject("SELECT DATABASE()",String.class);
-        boolean isolated=database!=null && database.matches("furniture_shop_(tv3_dev|test_[a-z0-9_]+)");
-        return new RuntimeInfo("tv3-commerce",isolated);
+        boolean isolated=database!=null && database.matches("furniture_shop_(dev|test_[a-z0-9_]+)");
+        return new RuntimeInfo("nep-nha-commerce",isolated);
     }
 }

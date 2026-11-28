@@ -27,7 +27,7 @@ services:
       timeout: 3s
       retries: 10
 
-  migrate:
+  db-init:
     build:
       context: .
       target: tools
@@ -35,8 +35,9 @@ services:
       DB_HOST: mariadb
       DB_USERNAME: root
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
-      DB_NAME: ${DB_NAME:-furniture_shop_tv3_dev}
-    command: ["migrate"]
+      DB_NAME: ${DB_NAME:-furniture_shop_dev}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Set DEMO_PASSWORD (at least 10 chars) in .env}
+    command: ["init"]
     depends_on:
       mariadb:
         condition: service_healthy
@@ -46,40 +47,28 @@ services:
       context: .
       target: app
     environment:
-      DB_URL: jdbc:mariadb://mariadb:3306/${DB_NAME:-furniture_shop_tv3_dev}
+      DB_URL: jdbc:mariadb://mariadb:3306/${DB_NAME:-furniture_shop_dev}
       DB_USERNAME: root
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_TIMEOUT: 500ms
       CATALOG_CACHE_ENABLED: ${CATALOG_CACHE_ENABLED:-true}
-      TV5_REDIS_CACHE_ENABLED: ${TV5_REDIS_CACHE_ENABLED:-true}
+      COMMERCE_CACHE_ENABLED: ${COMMERCE_CACHE_ENABLED:-true}
+      COMMERCE_REDIS_CACHE_ENABLED: ${COMMERCE_REDIS_CACHE_ENABLED:-true}
       VECTOR_ENABLED: ${VECTOR_ENABLED:-false}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      PAYMENT_BANK_MODE: ${PAYMENT_BANK_MODE:-UNCONFIGURED}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-onboarding@resend.dev}
+      APP_BASE_URL: ${APP_BASE_URL:-http://127.0.0.1:8080}
+      PAYMENT_BANK_MODE: ${PAYMENT_BANK_MODE:-DEMO}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
-      migrate:
+      db-init:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-
-  demo:
-    profiles: ["demo"]
-    build:
-      context: .
-      target: tools
-    command: ["seed"]
-    environment:
-      DB_HOST: mariadb
-      DB_USERNAME: root
-      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
-      DB_NAME: ${DB_NAME:-furniture_shop_tv3_dev}
-      TV3_DEMO_PASSWORD: ${TV3_DEMO_PASSWORD:-}
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
 
   java-tests:
     profiles: ["test"]
@@ -87,7 +76,7 @@ services:
       context: .
       target: java-tests
     environment:
-      TV3_TEST_DB_URL: jdbc:mariadb://mariadb:3306/furniture_shop_test_tv2
+      COMMERCE_TEST_DB_URL: jdbc:mariadb://mariadb:3306/furniture_shop_test_commerce
       DB_URL: jdbc:mariadb://mariadb:3306/furniture_shop_test_legacy
       LEGACY_TEST_DB_URL: jdbc:mariadb://mariadb:3306/furniture_shop_test_legacy
       DB_USERNAME: root
@@ -95,7 +84,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       GEMINI_API_KEY: offline-test-placeholder
       CATALOG_CACHE_ENABLED: "false"
-      TV5_REDIS_CACHE_ENABLED: "false"
+      COMMERCE_REDIS_CACHE_ENABLED: "false"
       REDIS_HOST: redis
       REDIS_PORT: 6379
     depends_on:

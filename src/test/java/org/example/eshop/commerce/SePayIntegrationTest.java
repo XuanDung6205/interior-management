@@ -23,9 +23,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @org.springframework.test.context.TestPropertySource(properties="commerce.jobs.enabled=false")
 @SpringBootTest(classes=CommerceApplication.class,properties={"commerce.payments.bank.mode=DEMO", "commerce.payments.sepay.enabled=true", "commerce.payments.sepay.api-token=unit-test-token", "spring.datasource.hikari.transaction-isolation=TRANSACTION_READ_COMMITTED", "commerce.payments.sepay.webhook-secret=test-only-hmac-key-at-least-32-characters", "commerce.payments.sepay.bank=VietinBank", "commerce.payments.sepay.account-number=0000000001", "commerce.payments.sepay.account-holder=TEST ACCOUNT"})
 @ActiveProfiles("commerce")
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL",matches=".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 class SePayIntegrationTest {
-    @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("TV3_TEST_DB_URL"));r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));}
+    @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("COMMERCE_TEST_DB_URL"));r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));}
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
     @Autowired WebApplicationContext context;
@@ -33,7 +33,7 @@ class SePayIntegrationTest {
     @Autowired org.example.eshop.commerce.analytics.DashboardService dashboard;
     @Autowired org.example.eshop.commerce.port.OrderAuditPort audit;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean org.example.eshop.commerce.cache.Tv5Cache dashboardCache;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean org.example.eshop.commerce.cache.CommerceReadCache dashboardCache;
     MockMvc mvc;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean org.example.eshop.commerce.order.OrderStore storeSpy;
     @org.springframework.test.context.bean.override.mockito.MockitoBean org.example.eshop.commerce.payment.SePayApiClient provider;
@@ -42,7 +42,7 @@ class SePayIntegrationTest {
     final CommercePrincipal other=new CommercePrincipal(103L,"other","Other",null,Set.of("CUSTOMER"));
     final CommercePrincipal staff=new CommercePrincipal(104L,"staff","Staff",null,Set.of("STAFF"));
     @BeforeEach void setup(){
-        assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));db.execute("DROP TRIGGER IF EXISTS tv3_payment_audit_fail");
+        assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));db.execute("DROP TRIGGER IF EXISTS commerce_payment_audit_fail");
         for(String t:List.of("audit_logs","refunds","payment_events","payments","shipment_items","shipments","inventory_movements","inventory_reservations","coupon_redemptions","order_status_history","order_addresses","order_items","orders","cart_items","carts","coupons","user_addresses","inventory_balances","product_images","variant_materials","product_variants","products","categories","user_roles","users"))db.update("DELETE FROM "+t);
         for(var actor:List.of(admin,customer,other,staff)){db.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",actor.id(),actor.getUsername(),actor.getUsername()+"@example.invalid","unused",actor.getUsername());db.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",actor.id(),actor.roles().iterator().next());}
         db.update("INSERT INTO categories(id,name,slug) VALUES(1001,'Sofa','payment-sofa')");db.update("INSERT INTO products(id,category_id,name,slug,status) VALUES(1001,1001,'Sofa payment','payment-sofa','ACTIVE')");db.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price) VALUES(1001,1001,'PAY-KEM','cream','Kem',1000000)");db.update("INSERT INTO inventory_balances(warehouse_id,variant_id,on_hand_quantity) SELECT id,1001,50 FROM warehouses WHERE code='MAIN'");
@@ -136,7 +136,7 @@ class SePayIntegrationTest {
         dashboardCache.clearAll();
         long id=order(customer,"COD"),p=payment(id);
         org.mockito.Mockito.doThrow(new IllegalStateException("test cache unavailable"))
-                .when(dashboardCache).clearNamespace(org.example.eshop.commerce.cache.Tv5Cache.DASHBOARD);
+                .when(dashboardCache).clearNamespace(org.example.eshop.commerce.cache.CommerceReadCache.DASHBOARD);
         confirm(p,admin,"DASH-CACHE-FAIL-"+p,"",200);
         assertEquals("SUCCEEDED",db.queryForObject("SELECT status FROM payments WHERE id=?",String.class,p));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE action='PAYMENT_CONFIRMED'",Integer.class));
@@ -182,7 +182,7 @@ class SePayIntegrationTest {
         long a=order(customer,"SEPAY"),p=payment(a);race(()->webhook(event(13001,code(p),2050000,"0000000001","VietinBank"),200),()->{cancel(a);return null;});assertEquals("CANCELLED",db.queryForObject("SELECT status FROM orders WHERE id=?",String.class,a));assertEquals(1,count("refunds"));assertEquals(0,db.queryForObject("SELECT SUM(reserved_quantity) FROM inventory_balances",Integer.class));
     }
     @Test void auditFailureRollsBackEventAndCollectionSoDeliveryCanRetry()throws Exception{
-        long a=order(customer,"SEPAY"),p=payment(a);String body=event(14001,code(p),2050000,"0000000001","VietinBank");db.execute("CREATE TRIGGER tv3_payment_audit_fail BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced audit failure'");try{assertThrows(Exception.class,()->webhook(body,200));}finally{db.execute("DROP TRIGGER tv3_payment_audit_fail");}assertEquals(0,count("payment_events"));assertEquals("PENDING",db.queryForObject("SELECT status FROM payments WHERE id=?",String.class,p));webhook(body,200);assertEquals(1,count("audit_logs"));
+        long a=order(customer,"SEPAY"),p=payment(a);String body=event(14001,code(p),2050000,"0000000001","VietinBank");db.execute("CREATE TRIGGER commerce_payment_audit_fail BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced audit failure'");try{assertThrows(Exception.class,()->webhook(body,200));}finally{db.execute("DROP TRIGGER commerce_payment_audit_fail");}assertEquals(0,count("payment_events"));assertEquals("PENDING",db.queryForObject("SELECT status FROM payments WHERE id=?",String.class,p));webhook(body,200);assertEquals(1,count("audit_logs"));
     }
     @Test void authenticatedMalformedAndAmbiguousCodesNeverCollect()throws Exception{
         long a=order(customer,"SEPAY"),p=payment(a);webhook("{broken",400);String body=event(15001,code(p),2050000,"0000000001","VietinBank").replace(" thanh toan"," DH87654321 thanh toan");webhook(body,200);assertEquals("PENDING",db.queryForObject("SELECT status FROM payments WHERE id=?",String.class,p));assertEquals(0,count("audit_logs"));

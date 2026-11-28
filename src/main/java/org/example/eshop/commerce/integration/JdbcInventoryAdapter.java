@@ -1,7 +1,7 @@
 package org.example.eshop.commerce.integration;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.port.InventoryPort;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -19,8 +19,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Local inventory integration boundary until the TV4 service is delivered.
- * All writers share the caller's datasource and writable transaction. TV4 writers
+ * Local inventory integration boundary for inventory reservation and fulfillment.
+ * All writers share the caller's datasource and writable transaction. Inventory writers
  * must first lock and recheck the order root (including cancellation status), then
  * lock warehouses in ID order and balances by (variant ID, warehouse ID). The
  * warehouse shared locks keep activation stable during allocation. Reservation
@@ -32,8 +32,8 @@ import java.util.TreeMap;
 @Transactional(readOnly=true)
 public class JdbcInventoryAdapter implements InventoryPort {
     private final NamedParameterJdbcTemplate jdbc;
-    private final Tv5Cache cache;
-    public JdbcInventoryAdapter(NamedParameterJdbcTemplate jdbc,Tv5Cache cache) { this.jdbc=jdbc;this.cache=cache; }
+    private final CommerceReadCache cache;
+    public JdbcInventoryAdapter(NamedParameterJdbcTemplate jdbc,CommerceReadCache cache) { this.jdbc=jdbc;this.cache=cache; }
 
     @Override public Map<Long,Integer> availableQuantities(Set<Long> ids) {
         if(ids.isEmpty()) return Map.of();
@@ -101,14 +101,14 @@ public class JdbcInventoryAdapter implements InventoryPort {
                 if(remaining!=0) throw unavailable();
             }
         }
-        cache.evictAfterCommit(Tv5Cache.DASHBOARD);
+        cache.evictAfterCommit(CommerceReadCache.DASHBOARD);
     }
 
     @Override
     @Transactional(propagation=Propagation.MANDATORY)
     public void releaseOrder(long orderId) {
         requireWritableTransaction();
-        // Current-read the root even when the caller already holds it. Every TV4
+        // Current-read the root even when the caller already holds it. Every inventory
         // writer must acquire this same lock and recheck the order status.
         if(jdbc.queryForList("SELECT id FROM orders WHERE id=:order FOR UPDATE",Map.of("order",orderId),Long.class).isEmpty()) return;
         lockWarehouses();
@@ -144,7 +144,7 @@ public class JdbcInventoryAdapter implements InventoryPort {
                 """,Map.of("remaining",hold.remaining(),"id",hold.id(),"released",hold.released(),"quantity",hold.quantity()));
             if(changed!=1) throw dispatched();
         }
-        cache.evictAfterCommit(Tv5Cache.DASHBOARD);
+        cache.evictAfterCommit(CommerceReadCache.DASHBOARD);
     }
 
     private List<Warehouse> lockWarehouses() {

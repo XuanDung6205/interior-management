@@ -24,9 +24,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @SpringBootTest(classes=CommerceApplication.class,properties={"commerce.payments.bank.mode=DEMO","commerce.jobs.enabled=false"})
 @org.springframework.context.annotation.Import(OperationsIntegrationTest.ClockConfig.class)
 @ActiveProfiles("commerce")
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL",matches=".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 class OperationsIntegrationTest {
-    @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("TV3_TEST_DB_URL"));r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));}
+    @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("COMMERCE_TEST_DB_URL"));r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));}
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
     @Autowired WebApplicationContext context;
@@ -36,7 +36,7 @@ class OperationsIntegrationTest {
     final CommercePrincipal other=new CommercePrincipal(103L,"other","Other",null,Set.of("CUSTOMER"));
     final CommercePrincipal staff=new CommercePrincipal(104L,"staff","Staff",null,Set.of("STAFF"));
     @BeforeEach void setup(){
-        clockNow.set(java.time.Instant.parse("2026-11-19T08:00:00Z")); assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_")); db.execute("DROP TRIGGER IF EXISTS ops_fail_enqueue");db.execute("DROP TRIGGER IF EXISTS ops_fail_delivery");db.execute("DROP TRIGGER IF EXISTS ops_fail_audit");db.execute("DROP TRIGGER IF EXISTS tv3_payment_audit_fail");
+        clockNow.set(java.time.Instant.parse("2026-11-19T08:00:00Z")); assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_")); db.execute("DROP TRIGGER IF EXISTS ops_fail_enqueue");db.execute("DROP TRIGGER IF EXISTS ops_fail_delivery");db.execute("DROP TRIGGER IF EXISTS ops_fail_audit");db.execute("DROP TRIGGER IF EXISTS commerce_payment_audit_fail");
         for(String t:List.of("audit_logs","refunds","return_items","return_requests","payment_events","payments","shipment_items","shipments","inventory_movements","inventory_reservations","coupon_redemptions","order_status_history","order_addresses","order_items","orders","cart_items","carts","coupons","user_addresses","inventory_balances","product_images","variant_materials","product_variants","products","categories","user_roles","users"))db.update("DELETE FROM "+t);
         for(var actor:List.of(admin,customer,other,staff)){db.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",actor.id(),actor.getUsername(),actor.getUsername()+"@example.invalid","unused",actor.getUsername());db.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",actor.id(),actor.roles().iterator().next());}
         db.update("INSERT INTO categories(id,name,slug) VALUES(1001,'Sofa','payment-sofa')");db.update("INSERT INTO products(id,category_id,name,slug,status) VALUES(1001,1001,'Sofa payment','payment-sofa','ACTIVE')");db.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price) VALUES(1001,1001,'PAY-KEM','cream','Kem',1000000)");db.update("INSERT INTO inventory_balances(warehouse_id,variant_id,on_hand_quantity) SELECT id,1001,50 FROM warehouses WHERE code='MAIN'");
@@ -56,7 +56,7 @@ class OperationsIntegrationTest {
     JsonNode create(long order,String method,String key,int expected)throws Exception{return json(mvc.perform(post("/api/orders/"+order+"/payments").with(user(customer)).with(csrf()).header("Idempotency-Key",key).contentType("application/json").content(mapper.writeValueAsString(Map.of("method",method)))).andExpect(status().is(expected)).andReturn());}
     int count(String table){return db.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class);}
     void cancel(long order)throws Exception{mvc.perform(post("/api/orders/"+order+"/cancel").with(user(customer)).with(csrf()).contentType("application/json").content("{\"reason\":\"Đổi ý\"}")).andExpect(status().isOk());}
-    @AfterEach void removeReturnFixtures(){db.execute("DROP TRIGGER IF EXISTS tv3_refund_audit_fail");db.update("DELETE FROM refunds WHERE return_request_id IS NOT NULL");db.update("DELETE FROM return_items");db.update("DELETE FROM return_requests");}
+    @AfterEach void removeReturnFixtures(){db.execute("DROP TRIGGER IF EXISTS commerce_refund_audit_fail");db.update("DELETE FROM refunds WHERE return_request_id IS NOT NULL");db.update("DELETE FROM return_items");db.update("DELETE FROM return_requests");}
     static final java.util.concurrent.atomic.AtomicReference<java.time.Instant> clockNow=new java.util.concurrent.atomic.AtomicReference<>(java.time.Instant.parse("2026-11-19T08:00:00Z"));
     @org.springframework.boot.test.context.TestConfiguration static class ClockConfig {
         @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary java.time.Clock testClock(){return new java.time.Clock(){public java.time.ZoneId getZone(){return java.time.ZoneOffset.UTC;}public java.time.Clock withZone(java.time.ZoneId zone){return this;}public java.time.Instant instant(){return clockNow.get();}};}

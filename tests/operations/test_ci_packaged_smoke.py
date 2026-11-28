@@ -16,7 +16,7 @@ class PackagedSmokeTest(unittest.TestCase):
 
     def probe(self, overrides=None):
         responses = {
-            "/api/commerce/runtime": (200, "application/json", json.dumps({"application": "tv3-commerce", "isolatedData": True}).encode()),
+            "/api/commerce/runtime": (200, "application/json", json.dumps({"application": "nep-nha-commerce", "isolatedData": True}).encode()),
             "/cart": (200, "text/html", b'<html><script type="module" src="/assets/app.js"></script></html>'),
             "/orders/123": (200, "text/html", b'<html><script type="module" src="/assets/app.js"></script></html>'),
             "/assets/app.js": (200, "application/javascript", b"export const app = true;"),
@@ -31,7 +31,7 @@ class PackagedSmokeTest(unittest.TestCase):
 
     def test_rejects_a_live_database_before_other_requests(self):
         with self.assertRaisesRegex(ValueError, "isolated"):
-            self.probe({"/api/commerce/runtime": (200, "application/json", b'{"application":"tv3-commerce","isolatedData":false}')})
+            self.probe({"/api/commerce/runtime": (200, "application/json", b'{"application":"nep-nha-commerce","isolatedData":false}')})
 
     def test_rejects_api_falling_back_to_spa(self):
         with self.assertRaisesRegex(ValueError, "API"):

@@ -44,7 +44,7 @@ export default function HomePage() {
     api.request('/catalog/products?size=100', { signal: controller.signal })
       .then(value => { if (!controller.signal.aborted) { homeCatalogCache.set(api, value); setCatalog(value); } })
       .catch(value => { if (value.name !== 'AbortError' && !homeCatalogCache.has(api)) setError(value); });
-    // Lấy thêm banner hero + 3 bài viết mới nhất của TV5; lỗi thì bỏ qua nhẹ nhàng ko làm hỏng trang chủ
+    // Lấy thêm banner hero + 3 bài viết mới nhất của cửa hàng; lỗi thì bỏ qua nhẹ nhàng ko làm hỏng trang chủ
     api.request('/commerce/content/banners?placement=HOME_HERO', { signal: controller.signal })
       .then(list => { if (!controller.signal.aborted && Array.isArray(list) && list.length > 0) setHeroBanner(list[0]); })
       .catch(() => { });
@@ -129,7 +129,7 @@ export default function HomePage() {
     <HomeGallery />
 
     {latestArticles.length > 0 && (
-      <section className="tv5-home-articles" aria-labelledby="home-articles-title">
+      <section className="commerce-home-articles" aria-labelledby="home-articles-title">
         <div className="home-container">
           <div className="home-section-heading">
             <div>

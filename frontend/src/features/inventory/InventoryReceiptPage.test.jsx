@@ -34,11 +34,11 @@ it('retries an uncertain receipt with the same body and idempotency key', async 
   await user.type(screen.getByLabelText('Ghi chú nguồn hàng'), 'Nhà cung cấp');
   await user.click(screen.getByRole('button', { name: 'Xác nhận nhập kho' }));
   await screen.findByText('Mất kết nối khi nhập hàng');
-  expect(sessionStorage.getItem('tv4.receipt.pending.7')).toContain('receipt-request-key-001');
+  expect(sessionStorage.getItem('commerce.inventory.receipt.pending.7')).toContain('receipt-request-key-001');
   await user.click(screen.getByRole('button', { name: 'Kiểm tra và gửi lại' }));
   await screen.findByText(/Phiếu đã được ghi nhận trước đó/);
   expect(calls).toHaveLength(2);
   expect(calls[0].headers['Idempotency-Key']).toBe(calls[1].headers['Idempotency-Key']);
   expect(calls[0].body).toEqual(calls[1].body);
-  await waitFor(() => expect(sessionStorage.getItem('tv4.receipt.pending.7')).toBeNull());
+  await waitFor(() => expect(sessionStorage.getItem('commerce.inventory.receipt.pending.7')).toBeNull());
 });

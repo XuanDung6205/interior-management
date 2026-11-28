@@ -11,7 +11,7 @@ import re
 import subprocess
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from tv3_schema import BASE_TABLES, HISTORICAL_TABLES, LATEST_TABLES, verify_runtime_columns
+from schema_registry import BASE_TABLES, HISTORICAL_TABLES, LATEST_TABLES, verify_runtime_columns
 
 TABLES = BASE_TABLES
 
@@ -24,7 +24,7 @@ def main():
     parser.add_argument("--port", default="3306")
     parser.add_argument("--case", action="append", help="Run only a named rejection case (repeatable)")
     inventories = parser.add_mutually_exclusive_group()
-    inventories.add_argument("--operations", action="store_true", help="Verify latest runtime (49 exact commerce tables)")
+    inventories.add_argument("--operations", action="store_true", help="Verify latest runtime (50 exact commerce tables)")
     inventories.add_argument("--historical", action="store_true", help="Verify historical V008-V012 runtime (47 exact tables)")
     args = parser.parse_args()
     if not re.fullmatch(r"furniture_shop(?:_test_[a-z0-9_]+)?", args.database):

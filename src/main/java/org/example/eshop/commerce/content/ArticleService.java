@@ -1,6 +1,6 @@
 package org.example.eshop.commerce.content;
 
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.common.CommerceException;
 import org.example.eshop.commerce.port.CurrentActorPort;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -31,9 +31,9 @@ public class ArticleService {
     private final JdbcTemplate jdbc;
     private final CurrentActorPort actors; // Dùng để lấy userId của nhân viên đang đăng nhập làm author_id
     private final Clock clock;
-    private final Tv5Cache cache;
+    private final CommerceReadCache cache;
 
-    public ArticleService(JdbcTemplate jdbc, CurrentActorPort actors, Clock clock, Tv5Cache cache) {
+    public ArticleService(JdbcTemplate jdbc, CurrentActorPort actors, Clock clock, CommerceReadCache cache) {
         this.jdbc = jdbc;
         this.actors = actors;
         this.clock = clock;
@@ -66,7 +66,7 @@ public class ArticleService {
         ContentValidation.checkPage(page, size, query);
         String q = ContentValidation.trimToNull(query);
         if (q == null && page <= 2) {
-            return cache.getOrLoad(Tv5Cache.ARTICLES, "list:" + page + ":" + size, PUBLIC_CACHE_TTL,
+            return cache.getOrLoad(CommerceReadCache.ARTICLES, "list:" + page + ":" + size, PUBLIC_CACHE_TTL,
                     ArticlePage.class, () -> queryPublicList(null, page, size));
         }
         return queryPublicList(q, page, size);
@@ -107,7 +107,7 @@ public class ArticleService {
     // Xem chi tiết 1 bài viết public theo slug (có cache 10 phút, xóa ngay khi admin cập nhật)
     public ArticleDetail getPublicBySlug(String slug) {
         String normalized = slug == null ? "" : slug.trim().toLowerCase(Locale.ROOT);
-        return cache.getOrLoad(Tv5Cache.ARTICLES, "slug:" + normalized, PUBLIC_CACHE_TTL, ArticleDetail.class, () -> {
+        return cache.getOrLoad(CommerceReadCache.ARTICLES, "slug:" + normalized, PUBLIC_CACHE_TTL, ArticleDetail.class, () -> {
             LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
             var rows = jdbc.query("""
                     SELECT a.id, a.title, a.slug, a.summary, a.content, a.cover_image_url, a.status,
@@ -215,7 +215,7 @@ public class ArticleService {
             // Bắt lỗi unique uq_articles_slug ở DB để trả 409 Conflict dễ hiểu cho UI
             throw CommerceException.conflict("ARTICLE_SLUG_EXISTS", "Slug bài viết đã tồn tại.");
         }
-        cache.evictAfterCommit(Tv5Cache.ARTICLES);
+        cache.evictAfterCommit(CommerceReadCache.ARTICLES);
         return getAdmin(keyHolder.getKey().longValue());
     }
 
@@ -242,7 +242,7 @@ public class ArticleService {
         } catch (DataIntegrityViolationException ex) {
             throw CommerceException.conflict("ARTICLE_SLUG_EXISTS", "Slug bài viết đã tồn tại.");
         }
-        cache.evictAfterCommit(Tv5Cache.ARTICLES);
+        cache.evictAfterCommit(CommerceReadCache.ARTICLES);
         return getAdmin(id);
     }
 
@@ -252,7 +252,7 @@ public class ArticleService {
         if (affected == 0) {
             throw CommerceException.notFound("Không tìm thấy bài viết.");
         }
-        cache.evictAfterCommit(Tv5Cache.ARTICLES);
+        cache.evictAfterCommit(CommerceReadCache.ARTICLES);
     }
 
     // Nếu admin chọn PUBLISHED mà chưa chọn giờ đăng thì lấy luôn thời điểm hiện

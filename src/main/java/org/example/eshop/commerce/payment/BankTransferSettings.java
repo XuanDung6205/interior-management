@@ -25,8 +25,8 @@ public class BankTransferSettings {
         this.mode=parseMode(mode);
         if(this.mode==Mode.DEMO) {
             String database=jdbc.queryForObject("SELECT DATABASE()",String.class);
-            if(database==null || !(database.equals("furniture_shop_tv3_dev") || database.matches("furniture_shop_test_[A-Za-z0-9_]+"))) {
-                throw new IllegalStateException("Chế độ chuyển khoản DEMO chỉ được bật trên cơ sở dữ liệu thử nghiệm hoặc demo riêng của TV3.");
+            if(database==null || !(database.equals("furniture_shop_dev") || database.matches("furniture_shop_test_[A-Za-z0-9_]+"))) {
+                throw new IllegalStateException("Chế độ chuyển khoản DEMO chỉ được bật trên cơ sở dữ liệu phát triển hoặc thử nghiệm.");
             }
             this.bankName="NGÂN HÀNG MINH HỌA - KHÔNG CHUYỂN TIỀN";
             this.accountNumber="DEMO-KHONG-CHUYEN-TIEN";
