@@ -4,6 +4,8 @@
 
 ## Khởi chạy nhanh (1 lệnh, dữ liệu giống nhau giữa mọi thành viên)
 
+> Xem hướng dẫn từng bước chi tiết (gồm IntelliJ, HeidiSQL và cách xử lý lỗi thường gặp như trùng cổng `3306`): **[docs/HUONG_DAN_CHAY_DU_AN.md](docs/HUONG_DAN_CHAY_DU_AN.md)**.
+
 Yêu cầu: **Docker Desktop** (để chạy MariaDB 12.2 & Redis 7), **JDK 17+**, **Node 22+/24+**.
 
 1. Tạo file `.env` từ mẫu (chỉ cần làm 1 lần trên mỗi máy):

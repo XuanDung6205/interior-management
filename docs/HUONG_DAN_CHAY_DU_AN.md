@@ -1,0 +1,197 @@
+# Hướng dẫn cài đặt và chạy dự án — Nếp Nhà
+
+Tài liệu này dành cho **tất cả thành viên trong nhóm** (máy mới lẫn máy đã từng chạy bản cũ). Làm đúng theo các bước bên dưới, mọi máy sẽ có **cùng một cấu trúc 50 bảng (`V001`–`V016`)** và **cùng bộ dữ liệu mẫu giống hệt nhau**.
+
+---
+
+## 1. Yêu cầu cài đặt
+
+- **Docker Desktop** (đang mở sẵn để chạy MariaDB 12.2 và Redis 7)
+- **Git**
+- **JDK 17 trở lên** *(nếu chạy Backend ngoài Docker / bằng IntelliJ)*
+- **Node.js 22.12+ hoặc 24+** *(nếu chạy Frontend ngoài Docker)*
+
+> Nếu bạn chỉ muốn mở web lên xem/demo mà không code, chỉ cần **Docker Desktop** và xem thẳng **Mục 5 — Cách 3**.
+
+---
+
+## 2. Lấy code mới nhất từ GitHub
+
+- **Nếu máy chưa có dự án:**
+  ```powershell
+  git clone https://github.com/XuanDung6205/interior-management.git
+  cd interior-management
+  ```
+- **Nếu máy đã có dự án từ trước:**
+  ```powershell
+  git checkout main
+  git pull origin main
+  ```
+  *(Nếu bạn đang có code chưa push ở nhánh riêng, hãy chạy `git pull --rebase origin main` trước khi làm tiếp để tránh conflict.)*
+
+---
+
+## 3. Tạo hoặc cập nhật file `.env` (chỉ làm 1 lần trên mỗi máy)
+
+File `.env` chứa mật khẩu cục bộ nên **không được commit lên Git**.
+
+### Trường hợp A — Chưa có file `.env`
+```powershell
+Copy-Item .env.example .env
+```
+Mở file `.env` vừa tạo và điền **2 dòng bắt buộc**:
+```env
+DB_PASSWORD=MatKhauDatabaseCuaBan
+DEMO_PASSWORD=MatKhauDemoToiThieu10KyTu
+```
+
+### Trường hợp B — Đã có file `.env` từ bản cũ
+Mở file `.env` và kiểm tra/chỉnh lại các dòng sau cho đúng chuẩn mới:
+```env
+DB_NAME=furniture_shop_dev
+DB_URL=jdbc:mariadb://127.0.0.1:3306/furniture_shop_dev
+DB_USERNAME=root
+DB_PASSWORD=<giữ nguyên mật khẩu MariaDB cũ của máy bạn>
+DEMO_PASSWORD=<mật khẩu cho 3 tài khoản demo, tối thiểu 10 ký tự>
+PAYMENT_BANK_MODE=DEMO
+REDIS_HOST=localhost
+REDIS_PORT=6379
+CATALOG_CACHE_ENABLED=true
+COMMERCE_CACHE_ENABLED=true
+COMMERCE_REDIS_CACHE_ENABLED=true
+```
+- Nếu trước đây có `TV3_DEMO_PASSWORD`, đổi tên thành `DEMO_PASSWORD`.
+- Nếu trước đây có `TV5_CACHE_ENABLED` / `TV5_REDIS_CACHE_ENABLED`, đổi thành `COMMERCE_CACHE_ENABLED` / `COMMERCE_REDIS_CACHE_ENABLED`.
+
+### Các khóa tùy chọn (không bắt buộc — để trống web vẫn chạy bình thường)
+- **AI Chat tư vấn nội thất:** điền `GEMINI_API_KEY=...`
+- **Gửi email đặt lại mật khẩu (Resend):** điền `RESEND_API_KEY=...`, `RESEND_FROM_EMAIL=onboarding@resend.dev`, `APP_BASE_URL=http://127.0.0.1:5173`
+
+---
+
+## 4. Khởi tạo Database & dữ liệu đồng bộ (làm 1 lần đầu tiên)
+
+Mở **Docker Desktop**, sau đó chạy 2 lệnh sau tại thư mục gốc dự án:
+
+```powershell
+docker compose up -d mariadb redis
+docker compose run --rm --build db-init init
+```
+
+Khi thấy dòng:
+- `Verified furniture_shop_dev: V001-V016, 50 tables.`
+- `Seeded furniture_shop_dev: ...`
+
+là đã hoàn tất! Lệnh này **an toàn khi chạy lại** (chỉ bổ sung bảng/dữ liệu còn thiếu, không xóa đơn hàng hay tồn kho đang test).
+
+> **Lưu ý:** Mỗi khi nhóm có cập nhật migration mới hoặc thêm dữ liệu mẫu mới trên `main`, bạn chỉ cần `git pull origin main` rồi chạy lại `docker compose run --rm --build db-init init`.
+
+---
+
+## 5. Chạy Backend và Frontend (chọn 1 trong 3 cách)
+
+### Cách 1 — Chạy nhanh bằng 1 lệnh *(khuyên dùng)*
+- **Windows (PowerShell):**
+  ```powershell
+  .\scripts\dev.ps1
+  ```
+- **macOS / Linux:**
+  ```bash
+  ./scripts/dev.sh
+  ```
+Script sẽ tự động bật MariaDB + Redis, kiểm tra/chạy `db-init`, cài `node_modules` nếu thiếu, mở Frontend ở **`http://127.0.0.1:5173`** và Backend ở **`http://127.0.0.1:8080`**.
+
+### Cách 2 — Chạy bằng IntelliJ IDEA + Vite *(tiện khi code & debug)*
+1. Đảm bảo `mariadb` và `redis` đang chạy trong Docker (`docker compose up -d mariadb redis`).
+2. Trong **IntelliJ IDEA**, mở class `org.example.eshop.commerce.CommerceApplication` và bấm **Run**.
+   - **Kiểm tra quan trọng:** Nếu Run Configuration trong IntelliJ trước đây có đặt biến `DB_URL` cũ (trỏ `furniture_shop_tv3_dev` hoặc `furniture_shop`), hãy **xóa dòng `DB_URL` đó** (hoặc đổi sang `jdbc:mariadb://127.0.0.1:3306/furniture_shop_dev`) để Spring Boot tự đọc từ `.env`.
+3. Mở terminal khác chạy Frontend:
+   ```powershell
+   cd frontend
+   npm ci          # chỉ cần chạy lần đầu hoặc khi package.json thay đổi
+   npm run dev
+   ```
+4. Truy cập web tại **`http://127.0.0.1:5173`**.
+
+### Cách 3 — Chạy 100% trong Docker *(không cần cài Java/Node)*
+```powershell
+docker compose up -d --build
+```
+Đợi ~1 phút để build xong rồi truy cập **`http://127.0.0.1:8080`** (Frontend và Backend chạy chung 1 cổng).
+
+---
+
+## 6. Tài khoản đăng nhập & dữ liệu có sẵn
+
+Sau bước 4, mọi máy đều có sẵn **50 bảng (`V001`–`V016`)** cùng bộ dữ liệu giống hệt nhau:
+- **Catalog:** 90 sản phẩm / 270 SKU (3 phiên bản mỗi sản phẩm), ảnh nội thất, thông số và tồn ban đầu tại kho `MAIN`.
+- **Nội dung:** Banner trang chủ (`HOME_HERO` + 6 ảnh `HOME_GALLERY`) và 3 bài viết đã xuất bản tại `/articles`.
+- **Mã giảm giá đang hoạt động:**
+  - `NEPNHA10`: giảm 10% (tối đa 1.000.000đ) cho đơn từ 2.000.000đ
+  - `CHAOBAN500K`: giảm 500.000đ cho đơn từ 5.000.000đ
+- **3 tài khoản dùng chung** (mật khẩu là giá trị `DEMO_PASSWORD` trong file `.env` của bạn):
+
+| Tên đăng nhập | Vai trò | Phạm vi sử dụng |
+| --- | --- | --- |
+| `admin` | `ADMIN` | Toàn bộ khu vực quản trị (`/admin`, `/admin/users`, `/admin/dashboard`, `/admin/catalog`, `/admin/orders`, `/admin/inventory/...`, `/admin/content`, `/admin/coupons`, ...) |
+| `staff` | `STAFF` | Vận hành đơn hàng, kho, thanh toán, hoàn tiền, nội dung |
+| `customer` | `CUSTOMER` | Mua sắm, giỏ hàng, thanh toán, đổi trả, đánh giá (có sẵn 1 địa chỉ nhận hàng mặc định) |
+
+### Xem Database bằng HeidiSQL (tùy chọn)
+- **Host:** `127.0.0.1` · **Port:** `3306` · **User:** `root` · **Password:** `DB_PASSWORD` trong `.env`
+- Chọn database **`furniture_shop_dev`**.
+
+---
+
+## 7. Reset toàn bộ dữ liệu về sạch ban đầu (trước buổi demo/bảo vệ)
+
+Nếu muốn xóa sạch đơn hàng/dữ liệu thử nghiệm để 5 máy trở về trạng thái ban đầu giống nhau 100%:
+
+```powershell
+# Windows
+.\scripts\dev.ps1 -ResetDb
+
+# macOS / Linux
+./scripts/dev.sh --reset-db
+```
+*(Hoặc thủ công: `docker compose down -v` rồi chạy lại bước 4.)*
+
+---
+
+## 8. Xử lý các lỗi thường gặp
+
+### Lỗi 1: Docker MariaDB không khởi động được — `ports are not available: 127.0.0.1:3306 ... forbidden by its access permissions`
+- **Nguyên nhân:** Cổng `3306` đang bị MariaDB/MySQL (hoặc XAMPP) cài trực tiếp trên Windows chiếm trước.
+- **Cách sửa:**
+  1. Nhấn `Win + R` → gõ `services.msc` → **Enter**.
+  2. Tìm dịch vụ **MariaDB** (hoặc **MySQL**) → chuột phải chọn **Stop** *(nên vào Properties → đổi Startup type thành **Manual** để lần sau bật máy không tự chiếm lại cổng `3306`)*.
+  3. Chạy lại `docker compose up -d mariadb redis`.
+
+### Lỗi 2: `Access denied for user 'root'` khi chạy `db-init` hoặc Backend
+- **Nguyên nhân:** `DB_PASSWORD` trong `.env` khác với mật khẩu lúc Docker MariaDB khởi tạo volume lần đầu.
+- **Cách sửa:** Đặt lại `DB_PASSWORD` đúng với mật khẩu cũ đã tạo trước đó; hoặc nếu không cần giữ dữ liệu cũ trong Docker thì chạy `docker compose down -v` rồi chạy lại bước 4.
+
+### Lỗi 3: Backend IntelliJ báo sai schema / thiếu bảng hoặc không thấy dữ liệu 90 sản phẩm
+- **Nguyên nhân:** Run Configuration của IntelliJ vẫn đang lưu `DB_URL` trỏ về database cũ (`furniture_shop` hoặc `furniture_shop_tv3_dev`).
+- **Cách sửa:** Vào *Run → Edit Configurations → CommerceApplication → Environment variables*, xóa biến `DB_URL` cũ (để Spring Boot tự đọc từ `.env`) rồi chạy lại.
+
+### Lỗi 4: Đổi `DEMO_PASSWORD` trong `.env` nhưng đăng nhập báo sai mật khẩu
+- **Cách sửa:** Chạy lại `docker compose run --rm db-init seed` để cập nhật mật khẩu mới cho `admin` / `staff` / `customer` (không làm mất đơn hàng đang có).
+
+---
+
+## 9. Chạy kiểm thử nhanh (tùy chọn)
+
+```powershell
+# Kiểm thử Python (schema, backup, release, demo SQL)
+python -m unittest discover -s tests/operations -p "test_*.py" -v
+python scripts/build_demo_sql.py --check
+
+# Kiểm thử Frontend (Vitest + Build)
+cd frontend
+npm test
+npm run build
+
+# Kiểm thử Backend (Maven unit tests)
+.\mvnw.cmd test
+```
