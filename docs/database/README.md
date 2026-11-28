@@ -1,8 +1,8 @@
 # Database nội thất — furniture_shop
 
-Schema bootstrap có 33 bảng nghiệp vụ chính và 12 bảng mở rộng, tổng cộng **45 bảng**. Runtime hiện tại có **49 bảng**: V008 thêm hai bảng thông báo, V013 thêm hai bảng vector/outbox; V014 chỉ thêm cột/index/FK. Registry dùng chung ở `scripts/tv3_schema.py` quy định thứ tự V001–V015 và tập tên bảng chính xác cho create/migrate, CI, release và recovery. Database được sử dụng là `furniture_shop`; database `eshop` cũ và các script khởi tạo/seed cũ đã được dọn theo yêu cầu.
+Schema bootstrap có 33 bảng nghiệp vụ chính và 12 bảng mở rộng, tổng cộng **45 bảng**. Runtime hiện tại có **50 bảng**: V008 thêm hai bảng thông báo, V013 thêm hai bảng vector/outbox, V016 thêm bảng token đặt lại mật khẩu (`password_reset_tokens`); V014 và V015 chỉ thêm cột/index/FK. Registry dùng chung ở `scripts/schema_registry.py` quy định thứ tự V001–V016 và tập tên bảng chính xác cho create/migrate, CI, release và recovery. Database được sử dụng là `furniture_shop` (hoặc `furniture_shop_dev` trong môi trường phát triển); database `eshop` cũ và các script khởi tạo/seed cũ đã được dọn theo yêu cầu.
 
-Bộ SQL dùng chung của TV2: [tạo DB và nạp 50 sản phẩm / 150 SKU](demo/README.md).
+Bộ SQL demo gộp 1 file: [tạo DB 50 bảng và nạp dữ liệu mẫu](demo/README.md).
 
 ## Kết nối bằng HeidiSQL
 
@@ -22,8 +22,9 @@ Mật khẩu không được ghi trong repository, SQL hay tài liệu này. Kh�
 - `V009__commerce_read_indexes.sql`: ba index phục vụ danh sách đơn/khoản thu đã đo bằng EXPLAIN; không đổi số bảng.
 - V010/V011/V012: snapshot thanh toán SePay, đối soát/lease/retry và ý định hoàn; không thêm bảng hay lưu khóa provider.
 - `V013__tv5_vector_and_reindex_outbox.sql`: thêm `vector_store` (`VECTOR(768)`, cosine index) và `commerce_vector_reindex_outbox`; tổng49bảng. V001/V013 đã áp dụng được giữ nguyên.
-- `V014__commerce_vector_runtime.sql`: metadata catalog/fingerprint/model, FK cascade cho catalog vector và lease/retry cho outbox; không thêm bảng. Runtime cần đủ **V001–V015**, theo đúng registry.
+- `V014__commerce_vector_runtime.sql`: metadata catalog/fingerprint/model, FK cascade cho catalog vector và lease/retry cho outbox; không thêm bảng.
 - `V015__catalog_management.sql`: thêm version chống mất cập nhật sản phẩm và các index truy vấn catalog; không thêm bảng, giữ nguyên ID sản phẩm/SKU và dữ liệu đơn/kho.
+- `V016__account_password_reset.sql`: thêm `password_reset_tokens`, chỉ lưu SHA-256 token, hạn dùng và trạng thái tiêu thụ; tổng **50 bảng**. Runtime cần đủ **V001–V016**, theo đúng registry.
 - `verify_schema.py`: kiểm tra tích hợp bằng MariaDB CLI, chỉ chấp nhận tên `furniture_shop` hoặc `furniture_shop_test_*`.
 - `verification-fixture.sql`: dữ liệu kiểm thử bên trong transaction; script kiểm tra sẽ rollback, không phải dữ liệu mẫu để import.
 
@@ -39,7 +40,7 @@ Kiểm tra bằng PowerShell sau khi đặt `MYSQL_PWD` trong environment tạm 
 
 ```powershell
 python docs/database/verify_schema.py --database furniture_shop
-# Sau toàn bộ V001–V015, kiểm tra đúng49bảng:
+# Sau toàn bộ V001–V016, kiểm tra đúng 50 bảng:
 python docs/database/verify_schema.py --database furniture_shop --operations
 # Snapshot lịch sử V008–V012 dùng riêng --historical (đúng47bảng).
 ```
@@ -70,9 +71,11 @@ Script mặc định dùng client `C:\Program Files\MariaDB 12.2\bin\mariadb.exe
 
 **Hành vi/kiểm toán/chat (4):** `tracking_events`, `audit_logs`, `chat_conversations`, `chat_messages`.
 
-**Hạ tầng thông báo bổ sung V008 (2):** `commerce_notification_outbox`, `commerce_notifications`. Outbox ghi cùng transaction nghiệp vụ; worker chuyển đến hộp thư web riêng của khách, có retry và chống gửi trùng. Chưa có gửi email/SMTP.
+**Hạ tầng thông báo bổ sung V008 (2):** `commerce_notification_outbox`, `commerce_notifications`. Outbox ghi cùng transaction nghiệp vụ; worker chuyển đến hộp thư web riêng của khách, có retry và chống gửi trùng. Email Resend hiện chỉ dùng cho luồng đặt lại mật khẩu, chưa gửi email thông báo đơn hàng.
 
 **Hạ tầng vector bổ sung V013 (2):** `vector_store`, `commerce_vector_reindex_outbox`. Chỉ index dữ liệu catalog công khai. `VECTOR_ENABLED=false` mặc định; khi tắt hoặc lỗi provider, chat/catalog tiếp tục dùng SQL. Key Gemini chỉ truyền bằng environment; không lưu trong schema. Xem [bàn giao/demo](../TV3_BAN_GIAO_VA_DEMO.md) và [backup/restore](../TV3_BACKUP_RESTORE.md).
+
+**Đặt lại mật khẩu V015 (1):** `password_reset_tokens` lưu hash token, hạn dùng và thời điểm đã dùng; token gốc chỉ tồn tại trong email liên kết và request đặt mật khẩu.
 
 ## Quy ước và quyết định thiết kế
 
@@ -116,7 +119,7 @@ Database đã chặn nhiều lỗi theo dòng, unique và FK ghép. Những đi�
 
 Cấu hình kết nối đã chuyển sang `furniture_shop`, có thể ghi đè bằng `DB_URL`; username lấy từ `DB_USERNAME` (mặc định `root`), mật khẩu lấy từ biến môi trường bắt buộc `DB_PASSWORD`. Không ghi mật khẩu trực tiếp vào source. SQL tự khởi tạo và vector schema tự khởi tạo đều đã tắt; Hibernate vẫn dùng `ddl-auto=none`.
 
-Ứng dụng legacy dùng `JWT_SECRET` (Base64 của ít nhất 32 byte ngẫu nhiên). Runtime commerce mới dùng session/CSRF, không yêu cầu JWT/Gemini cho giỏ/coupon. `.env.example` liệt kê tên biến nhưng không chứa secret; Spring Boot không tự nạp file này, cần cấu hình environment trong terminal/IDE hoặc Docker Compose. File `.env` và `.env.*` cục bộ được Git bỏ qua.
+Ứng dụng legacy dùng `JWT_SECRET` (Base64 của ít nhất 32 byte ngẫu nhiên). Runtime commerce mới dùng session/CSRF, không yêu cầu JWT/Gemini cho giỏ/coupon. `.env.example` liệt kê tên biến nhưng không chứa secret; cấu hình Spring Boot nạp tùy chọn `.env` ở thư mục gốc dưới dạng properties, còn terminal/IDE/Compose cũng có thể truyền environment trực tiếp. File `.env` và `.env.*` cục bộ được Git bỏ qua.
 
 Runtime `org.example.eshop.commerce.CommerceApplication` hiện có giỏ/coupon/checkout/đơn, thu và hoàn thủ công, kho/giao hàng, lắp đặt/đổi trả, hết hạn COD và hộp thư web. Maven mặc định chạy runtime này, chỉ scan commerce và validate các Entity của nó. Adapter đọc users/roles/SKU/tồn từ bảng thật. SePay Test mode có HMAC Webhook, đối soát API và thực thi hoàn Sandbox; Production chưa triển khai; code legacy vẫn giữ riêng ngoài commerce.
 
@@ -124,7 +127,7 @@ Hướng frontend là **React**, backend **Spring Boot REST API**. Source vẫn 
 
 V001 chỉ seed ADMIN, STAFF, CUSTOMER và kho MAIN. Chưa nhập dữ liệu từ `eshop`. Script demo riêng `scripts/tv3_database.py` tạo tài khoản và catalog trong DB cô lập; seed lại không reset tồn hiện có. Các lần verification rollback dữ liệu nghiệp vụ. Xem [bàn giao và demo](../TV3_BAN_GIAO_VA_DEMO.md) cho cấu hình và bằng chứng kiểm thử mới nhất.
 
-Bảng vector được quản lý bằng migration đã phiên bản hóa, không dùng Spring AI tự tạo schema: V013 tạo `vector_store` native `VECTOR(768)` và `commerce_vector_reindex_outbox`; V014 thêm metadata catalog cùng lease/retry. Helper kiểm tra đúng49bảng, dimension768 và các cột V014. Runtime commerce mặc định tắt vector; [setup vector](../TV3_VECTOR_SETUP.md) hướng dẫn bật có chủ đích, private-config helper và giới hạn kiểm chứng provider. Query embedding chỉ dùng tạm thời; index bền vững chỉ chứa catalog công khai.
+Bảng vector được quản lý bằng migration đã phiên bản hóa, không dùng Spring AI tự tạo schema: V013 tạo `vector_store` native `VECTOR(768)` và `commerce_vector_reindex_outbox`; V014 thêm metadata catalog cùng lease/retry. Helper kiểm tra đúng50bảng, dimension768 và các cột V014. Runtime commerce mặc định tắt vector; [setup vector](../TV3_VECTOR_SETUP.md) hướng dẫn bật có chủ đích, private-config helper và giới hạn kiểm chứng provider. Query embedding chỉ dùng tạm thời; index bền vững chỉ chứa catalog công khai.
 
 V001 là bootstrap ban đầu, chưa cấu hình Flyway/Liquibase trong project. Các thay đổi sau lần cài đầu phải dùng script phiên bản mới; không chạy lại V001, không dùng `ddl-auto=update` để thay migration có kiểm soát.
 

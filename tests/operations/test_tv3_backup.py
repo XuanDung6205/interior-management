@@ -228,7 +228,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(LATEST_TABLES, set(manifest["tables"]))
         self.assertEqual(1, manifest["tables"]["vector_store"]["rows"])
         self.assertIn("0x0000803F00000000", self.db.databases["furniture_shop_test_restore_vector"])
-        self.assertEqual("commerce-49", manifest["schema_inventory"])
+        self.assertEqual("commerce-50", manifest["schema_inventory"])
 
     def test_historical_v1_manifest_remains_restorable_without_schema_revision(self):
         self.snapshot()
