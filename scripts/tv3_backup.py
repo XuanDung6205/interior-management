@@ -41,7 +41,7 @@ def supported_inventory(tables):
     try:
         inventory_revision(tables)
     except (ValueError, TypeError):
-        raise BackupError("Expected the exact supported 47-table or 49-table commerce inventory.") from None
+        raise BackupError("Expected the exact supported 47-table, 49-table or 50-table commerce inventory.") from None
     return "commerce-" + str(len(tables))
 
 

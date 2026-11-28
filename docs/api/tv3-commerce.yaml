@@ -226,6 +226,84 @@ paths:
         '409': *id005
       parameters:
       - *id006
+  /api/session/password/forgot:
+    post:
+      operationId: requestPasswordReset
+      summary: Send a one-time password-reset link
+      description: Returns the same accepted response for existing and unknown email addresses. Active accounts receive a single-use link that expires after 30 minutes. A valid Resend delivery configuration is required.
+      tags:
+      - Session
+      security: []
+      parameters:
+      - *id006
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+      responses:
+        '202':
+          description: A neutral confirmation that does not disclose account existence
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
+        '400': *id001
+        '403': *id003
+        '503':
+          description: Resend could not deliver the message; retry later
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/session/password/reset:
+    post:
+      operationId: resetPassword
+      summary: Set a new password with a one-time reset token
+      description: The token is stored as a SHA-256 hash, is single-use, expires after 30 minutes, and is consumed in the same transaction that changes the password. Passwords are never written to audit logs.
+      tags:
+      - Session
+      security: []
+      parameters:
+      - *id006
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, newPassword, confirmPassword]
+              properties:
+                token:
+                  type: string
+                  minLength: 1
+                newPassword:
+                  type: string
+                  format: password
+                  minLength: 8
+                  description: At most 72 UTF-8 bytes.
+                confirmPassword:
+                  type: string
+                  format: password
+                  description: Must match newPassword.
+      responses:
+        '204':
+          description: Password reset completed
+        '400': *id001
+        '403': *id003
   /api/cart:
     get:
       operationId: getCart

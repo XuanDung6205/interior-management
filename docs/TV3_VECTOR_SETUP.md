@@ -16,9 +16,10 @@ request. Chat generation has its existing separate provider behavior.
 ## Prepare the schema
 
 Use MariaDB 12.2 with native `VECTOR(768)` and cosine indexing. The shared
-`scripts/tv3_schema.py` registry applies V001–V014 in order: 45 bootstrap tables,
-two notification tables and two vector/outbox tables. V014 adds runtime columns,
-indexes and a nullable product FK; pre-existing generic vectors remain intact.
+`scripts/tv3_schema.py` registry applies V001–V015 in order: 45 bootstrap tables,
+two notification tables, two vector/outbox tables and one password-reset table.
+V014 adds vector runtime columns, indexes and a nullable product FK; V015 adds
+the reset-token table. Pre-existing generic vectors remain intact.
 
 Back up an existing database before upgrading; see
 [backup/recovery](TV3_BACKUP_RESTORE.md). On an existing isolated demo database:
@@ -28,17 +29,18 @@ python scripts/tv3_database.py migrate --database furniture_shop_tv3_dev
 python scripts/tv3_database.py verify --database furniture_shop_tv3_dev
 ```
 
-The helper checks exact table names, actual `VECTOR(768)` dimensions, and all
-registered V014 catalog/lease/request column types. A pre-existing embedding
-with another type or dimension stops migration before additive DDL. The helper
-never converts or replaces that generic vector data; resolve compatibility with
-the schema owner while retaining its verified backup. A 49-table count alone
-does not prove V014 is ready.
+The helper checks exact table names, actual `VECTOR(768)` dimensions, registered
+V014 catalog/lease/request column types and the V015 table. A pre-existing
+embedding with another type or dimension stops migration before additive DDL.
+The helper never converts or replaces that generic vector data; resolve
+compatibility with the schema owner while retaining its verified backup. A
+50-table count alone does not prove V014/V015 are ready.
 
 ## Configure the process
 
-Spring does not automatically load `.env.example`; export variables through the
-terminal, IDE or deployment secret mechanism. Defaults are:
+Spring optionally imports the root `.env`; `.env.example` is only a template.
+Alternatively export variables through the terminal, IDE or deployment secret
+mechanism. Defaults are:
 
 ```text
 VECTOR_ENABLED=false

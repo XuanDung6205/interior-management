@@ -72,6 +72,23 @@ it('filters Sale and opens a product detail with add-to-cart', async () => {
   expect(screen.getByText(/Đã thêm 1 Ghế ăn Mộc An/, { selector: '.detail-notice' })).toBeInTheDocument();
 });
 
+it('opens the forgot-password form from the login page and returns the neutral confirmation', async () => {
+  const { calls, user } = mount('/login', {
+    'POST /api/session/password/forgot': {
+      message: 'Nếu email có tài khoản đang hoạt động, hướng dẫn đặt lại mật khẩu sẽ được gửi đến hộp thư.',
+    },
+  });
+  await user.click(await screen.findByRole('link', { name: 'Quên mật khẩu?' }));
+  expect(await screen.findByRole('heading', { name: 'Quên mật khẩu' })).toBeInTheDocument();
+  await user.type(screen.getByLabelText('Email'), 'customer@example.invalid');
+  await user.click(screen.getByRole('button', { name: 'Gửi liên kết đặt lại mật khẩu' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Nếu email có tài khoản đang hoạt động');
+  const request = calls.find(call => call.url === '/api/session/password/forgot');
+  expect(request.method).toBe('POST');
+  expect(JSON.parse(request.body)).toEqual({ email: 'customer@example.invalid' });
+});
+
 it('keeps the product grid in place while a category filter is loading', async () => {
   let finishFilter;
   const delayed = new Promise(resolve => { finishFilter = resolve; });

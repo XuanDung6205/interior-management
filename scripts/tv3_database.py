@@ -54,11 +54,11 @@ def main():
                       f"WHERE TABLE_SCHEMA='{args.database}' ORDER BY TABLE_NAME;")
         entries=[line.split("\t") for line in inventory.splitlines()]
         if any(len(row)!=3 or row[1:]!=["BASE TABLE","InnoDB"] for row in entries) or {row[0] for row in entries}!=LATEST_TABLES:
-            raise RuntimeError("Expected the exact 49-table InnoDB commerce inventory after "+MIGRATION_RANGE+".")
+            raise RuntimeError("Expected the exact 50-table InnoDB commerce inventory after "+MIGRATION_RANGE+".")
         columns=sql("SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE FROM information_schema.COLUMNS "
                     f"WHERE TABLE_SCHEMA='{args.database}' AND TABLE_NAME IN ('vector_store','commerce_vector_reindex_outbox');")
         verify_vector_columns(columns)
-        print("Verified "+args.database+": exact 49 InnoDB tables, VECTOR(768) and V014 runtime columns, schema "+MIGRATION_RANGE+".")
+        print("Verified "+args.database+": exact 50 InnoDB tables, VECTOR(768), V014 runtime and V015 password-reset tables, schema "+MIGRATION_RANGE+".")
         return
     if len(os.environ.get("TV3_DEMO_PASSWORD",""))<10:
         parser.error("Supply TV3_DEMO_PASSWORD with at least 10 characters; it is not printed.")

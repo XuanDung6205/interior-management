@@ -28,7 +28,7 @@ V001–V007 giữ nguyên. Áp dụng tuần tự:
 4. `V009__commerce_read_indexes.sql`: ba index đọc `orders(placed_at,id)`, `payments(created_at,id)`, `payments(status,created_at,id)` có bằng chứng EXPLAIN, không thêm bảng; V009 giữ **47 bảng**. Không sửa lại V008 đã áp dụng. HTTP p95 sau trial tăng 40,150 → 43,508 ms; đây không phải bằng chứng tăng tốc HTTP.
 
 5. V010 thêm snapshot người nhận/mã thanh toán SePay; V011 thêm metadata đối soát, lease/retry và ghi chú duyệt sự kiện; V012 thêm ý định/thực thi hoàn SePay. Chỉ cộng cột/index, không lưu API token/HMAC và không thêm bảng. Các lần SePay cũ có `expires_at=NULL` không bị backfill.
-6. V013 thêm `vector_store` với native `VECTOR(768)`/cosine và `commerce_vector_reindex_outbox`; V014 thêm metadata catalog cùng lease/retry, không thêm bảng. Runtime hiện dùng **V001–V014, đúng49bảng**. Thứ tự và tên bảng nằm trong registry chung `scripts/tv3_schema.py`; V001/V013 giữ nguyên.
+6. V013 thêm `vector_store` với native `VECTOR(768)`/cosine và `commerce_vector_reindex_outbox`; V014 thêm metadata catalog cùng lease/retry; V015 thêm bảng token đặt lại mật khẩu, chỉ lưu hash token. Runtime hiện dùng **V001–V015, đúng50bảng**. Thứ tự và tên bảng nằm trong registry chung `scripts/tv3_schema.py`; V001/V013 giữ nguyên.
 
 DB mới cho demo riêng:
 
@@ -41,7 +41,7 @@ python scripts/tv3_database.py seed --database furniture_shop_tv3_dev
 Remove-Item Env:TV3_DEMO_PASSWORD
 ```
 
-`create` từ chối ghi đè DB có sẵn. Với DB demo đã tồn tại, [backup và xác minh](TV3_BACKUP_RESTORE.md) trước, rồi dùng `python scripts/tv3_database.py migrate --database furniture_shop_tv3_dev`, không chạy lại V001. Helper áp dụng toàn bộ migration V002–V014 theo registry và kiểm tra đúng49bảng InnoDB. Có thể chạy riêng `python scripts/tv3_database.py verify --database furniture_shop_tv3_dev`. DB chính chỉ áp dụng SQL cộng thêm sau backup/kiểm tra đúng DB; helper fixture/load không được trỏ vào DB chính. Không có Flyway tự động baseline hay Hibernate tự sửa schema trong commerce.
+`create` từ chối ghi đè DB có sẵn. Với DB demo đã tồn tại, [backup và xác minh](TV3_BACKUP_RESTORE.md) trước, rồi dùng `python scripts/tv3_database.py migrate --database furniture_shop_tv3_dev`, không chạy lại V001. Helper áp dụng toàn bộ migration V002–V015 theo registry và kiểm tra đúng50bảng InnoDB. Có thể chạy riêng `python scripts/tv3_database.py verify --database furniture_shop_tv3_dev`. DB chính chỉ áp dụng SQL cộng thêm sau backup/kiểm tra đúng DB; helper fixture/load không được trỏ vào DB chính. Không có Flyway tự động baseline hay Hibernate tự sửa schema trong commerce.
 
 Seed riêng tạo `tv3.admin` (ADMIN), `tv3.customer` (CUSTOMER), ba SKU nội thất và tồn MAIN; **Sofa Modena** có `assembly_required=true` để tái lập demo lắp đặt, **Bàn trà Oslo** giữ false để bảo toàn ca đã chọn dịch vụ nhưng sản phẩm không bắt buộc lắp. DB demo cũ chỉ cần cập nhật cờ catalog có chủ đích bởi owner; không seed/reset số dư hay lịch sử để bổ sung cờ này. Mật khẩu do người chạy cấp qua environment và được BCrypt; không có mật khẩu đăng nhập mặc định. Không chia sẻ secret thật qua tài liệu/Git. Dataset lớn cho đo tải chỉ nằm ở DB `furniture_shop_test_perf_ops_20261119`; không import nó vào DB demo lâu dài.
 

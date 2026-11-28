@@ -42,6 +42,14 @@
         </dependencies>
     </dependencyManagement>
     <dependencies>
+
+        <!-- Resend Email SDK -->
+        <dependency>
+            <groupId>com.resend</groupId>
+            <artifactId>resend-java</artifactId>
+            <version>4.30.0</version>
+        </dependency>
+
         <!-- Offline QR generation: no payee/order details sent to an image service. -->
         <dependency>
             <groupId>com.google.zxing</groupId>

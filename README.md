@@ -33,3 +33,21 @@ Mở `http://127.0.0.1:8080`. Startup không tự tạo schema/tài khoản; xem
 ## SePay Test mode (TV3)
 
 Luồng QR + Webhook HMAC-SHA256 và đối soát API v2: [Hướng dẫn chạy Sandbox](docs/TV3_SEPAY_SANDBOX.md), [hợp đồng API](docs/api/TV3_SEPAY_SANDBOX_CONTRACT.md). Cấu hình mặc định tắt; khóa nằm ngoài Git trong `.env.sepay.local`.
+
+## hướng dẫn chạy
+
+Khởi động database
+    $env:DB_PASSWORD = Read-Host 'Nhập mật khẩu MariaDB'
+    docker compose up -d mariadb redis
+    docker compose ps
+
+Khởi động backend
+    $env:DB_URL = 'jdbc:mariadb://localhost:3306/furniture_shop'
+    $env:DB_USERNAME = 'root'
+    $env:DB_PASSWORD = Read-Host 'Nhập mật khẩu MariaDB'
+    .\mvnw.cmd spring-boot:run
+
+Khởi động frontend
+    cd frontend
+    npm ci
+    npm run dev

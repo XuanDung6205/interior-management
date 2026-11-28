@@ -53,6 +53,8 @@ class CommerceSecurityTest {
         @GetMapping("/api/account/addresses") Object addresses() { return java.util.Map.of("ok",true); }
         @PostMapping("/api/account/addresses") Object createAddress() { return java.util.Map.of("ok",true); }
         @PostMapping("/api/account/password") Object changePassword() { return java.util.Map.of("ok",true); }
+        @PostMapping("/api/session/password/forgot") Object forgotPassword() { return java.util.Map.of("ok",true); }
+        @PostMapping("/api/session/password/reset") Object resetPassword() { return java.util.Map.of("ok",true); }
     }
     @Autowired WebApplicationContext context;
     @Autowired UserDirectory users;
@@ -87,10 +89,16 @@ class CommerceSecurityTest {
     @Test void unsafeGuestWritesAndLoginRequireCsrfAndMergeRequiresAuthentication() throws Exception {
         mvc.perform(post("/api/cart/items")).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
         mvc.perform(post("/api/session/login").param("username","alice").param("password","correct-password")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/session/password/forgot")).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+        mvc.perform(post("/api/session/password/reset")).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
         mvc.perform(get("/api/account/addresses")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/account/addresses")).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
         mvc.perform(post("/api/account/password")).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
         var token = csrf(new MockHttpSession());
+        mvc.perform(post("/api/session/password/forgot").session(token.session()).header(token.header(),token.value()))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/session/password/reset").session(token.session()).header(token.header(),token.value()))
+                .andExpect(status().isOk());
         mvc.perform(post("/api/cart/items").session(token.session()).header(token.header(),token.value())).andExpect(status().isOk());
         mvc.perform(post("/api/cart/merge").session(token.session()).header(token.header(),token.value())).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/account/addresses").session(token.session())).andExpect(status().isUnauthorized());

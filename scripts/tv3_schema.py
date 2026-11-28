@@ -22,8 +22,9 @@ MIGRATIONS = (
     "V012__sepay_refund_execution.sql",
     "V013__tv5_vector_and_reindex_outbox.sql",
     "V014__commerce_vector_runtime.sql",
+    "V015__account_password_reset.sql",
 )
-LATEST_REVISION = "V014"
+LATEST_REVISION = "V015"
 MIGRATION_RANGE = "V001-" + LATEST_REVISION
 BASE_TABLES = frozenset("""
 users roles user_roles user_addresses categories rooms materials brands products
@@ -35,8 +36,9 @@ shipments shipment_items return_requests return_items refunds reviews review_ima
 warranty_requests tracking_events audit_logs chat_conversations chat_messages banners articles
 """.split())
 HISTORICAL_TABLES = BASE_TABLES | {"commerce_notification_outbox", "commerce_notifications"}
-LATEST_TABLES = HISTORICAL_TABLES | {"vector_store", "commerce_vector_reindex_outbox"}
-SUPPORTED_TABLES = {"V012": HISTORICAL_TABLES, LATEST_REVISION: LATEST_TABLES}
+V014_TABLES = HISTORICAL_TABLES | {"vector_store", "commerce_vector_reindex_outbox"}
+LATEST_TABLES = V014_TABLES | {"password_reset_tokens"}
+SUPPORTED_TABLES = {"V012": HISTORICAL_TABLES, "V014": V014_TABLES, LATEST_REVISION: LATEST_TABLES}
 VECTOR_COLUMN_TYPES = {
     ("vector_store", "embedding"): "vector(768)",
     ("vector_store", "catalog_product_id"): "bigint",
@@ -78,4 +80,4 @@ def inventory_revision(tables):
     for revision, expected in SUPPORTED_TABLES.items():
         if actual == expected:
             return revision
-    raise ValueError("Expected the exact supported 47-table or 49-table commerce inventory.")
+    raise ValueError("Expected the exact supported 47-table, 49-table or 50-table commerce inventory.")
