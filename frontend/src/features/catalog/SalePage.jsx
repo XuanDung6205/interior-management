@@ -6,7 +6,7 @@ import { useCommerce } from '../../lib/session';
 import { trackEvent } from '../../lib/tracking';
 import './catalog.css';
 
-const roomLabels = { 'phong-khach': 'Phòng khách', 'phong-an': 'Phòng ăn', 'phong-ngu': 'Phòng ngủ' };
+const roomLabels = { 'phong-khach': 'Phòng khách', 'phong-an': 'Phòng ăn', 'phong-ngu': 'Phòng ngủ', 'phong-lam-viec': 'Phòng làm việc' };
 const catalogCache = new WeakMap();
 
 function cached(api, key) {

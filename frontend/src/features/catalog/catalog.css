@@ -74,3 +74,18 @@
 @media(min-width:901px){.sale-layout{grid-template-columns:230px minmax(0,1fr)}}
 @media(max-width:900px){.catalog-filter-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.catalog-filter-form>details{grid-column:1/-1}.catalog-filter-form>details fieldset{max-width:360px}.sale-filters>button{flex:0 1 auto}}
 @media(max-width:570px){.catalog-filter-form{grid-template-columns:1fr 1fr}.catalog-collections{gap:7px}.catalog-collections a{font-size:11px;padding:8px 10px}.sale-filters{gap:3px}.detail-purchase>.button{min-width:140px}}
+
+/* Softer, rounded product presentation. */
+.sale-card { border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: 0 1px 2px rgba(31, 33, 27, .04); transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+.sale-card:hover { border-color: #d5ddd5; box-shadow: 0 16px 34px rgba(23, 78, 71, .1); transform: translateY(-3px); }
+.sale-card-photo { border-radius: 19px 19px 0 0; }
+.sale-badge { border-radius: 999px; padding: 6px 11px; }
+.sale-toolbar form { border-radius: 999px; overflow: hidden; }
+.sale-sort select { border-radius: 999px; padding-left: 14px; padding-right: 30px; }
+.sale-filters button { border-radius: 999px; padding-left: 16px; }
+.catalog-collections a { border-radius: 999px; }
+.detail-primary-image { border-radius: 24px; overflow: hidden; }
+.detail-primary-image .product-image { border-radius: 24px; }
+.detail-thumbs button { border-radius: 14px; overflow: hidden; }
+.detail-thumbs img, .detail-thumbs .product-image { border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .sale-card { transition: none; } .sale-card:hover { transform: none; } }

@@ -3,7 +3,7 @@ import { BrandLogo } from './BrandLogo';
 import { Icon } from './ui';
 
 const columns = [
-  { title: 'Mua sắm', links: [['/sale', 'Tất cả sản phẩm'], ['/sale?room=phong-khach', 'Nội thất phòng khách'], ['/sale?room=phong-an', 'Nội thất phòng ăn'], ['/sale?room=phong-ngu', 'Nội thất phòng ngủ']] },
+  { title: 'Mua sắm', links: [['/sale', 'Tất cả sản phẩm'], ['/sale?room=phong-khach', 'Nội thất phòng khách'], ['/sale?room=phong-an', 'Nội thất phòng ăn'], ['/sale?room=phong-ngu', 'Nội thất phòng ngủ'], ['/sale?room=phong-lam-viec', 'Nội thất phòng làm việc']] },
   { title: 'Cảm hứng', links: [['/articles', 'Tạp chí Nếp Nhà'], ['/#home-inspiration', 'Ý tưởng không gian']] },
   { title: 'Hỗ trợ', links: [['/orders', 'Theo dõi đơn hàng'], ['/cart', 'Giỏ hàng của bạn'], ['/account', 'Sổ địa chỉ giao hàng']] },
 ];

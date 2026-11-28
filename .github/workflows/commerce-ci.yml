@@ -40,7 +40,7 @@ jobs:
       DB_URL: jdbc:mariadb://127.0.0.1:3306/furniture_shop_test_legacy_ci
       LEGACY_TEST_DB_URL: jdbc:mariadb://127.0.0.1:3306/furniture_shop_test_legacy_ci
       DEMO_PASSWORD: demo-${{ github.run_id }}-${{ github.run_attempt }}-disposable
-      COMMERCE_TEST_DB_URL: jdbc:mariadb://127.0.0.1:3306/furniture_shop_test_commerce_ci
+      COMMERCE_TEST_DB_URL: jdbc:mariadb://127.0.0.1:3306/furniture_shop_test_ord_policy_ci
       COMMERCE_JOBS_ENABLED: 'false'
       CATALOG_CACHE_ENABLED: 'false'
       VECTOR_ENABLED: 'false'
@@ -118,10 +118,10 @@ jobs:
 
       - name: Provision registered schema and verify the exact latest InnoDB inventory
         run: |
-          python scripts/db_manage.py create --database furniture_shop_test_commerce_ci --client mariadb
+          python scripts/db_manage.py create --database furniture_shop_test_ord_policy_ci --client mariadb
           # A second additive pass proves repeatability without replacing data.
-          python scripts/db_manage.py migrate --database furniture_shop_test_commerce_ci --client mariadb
-          python scripts/db_manage.py verify --database furniture_shop_test_commerce_ci --client mariadb
+          python scripts/db_manage.py migrate --database furniture_shop_test_ord_policy_ci --client mariadb
+          python scripts/db_manage.py verify --database furniture_shop_test_ord_policy_ci --client mariadb
           export MYSQL_PWD="$DB_PASSWORD"
           mariadb --protocol=tcp --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" --execute="CREATE DATABASE furniture_shop_test_legacy_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 

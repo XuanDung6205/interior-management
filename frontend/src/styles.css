@@ -1032,3 +1032,7 @@ h2 .order-code { font-size: .86em; }
 .admin-orders-panel .admin-orders-toolbar .search-form .button { min-height: 44px; padding: 0 20px; border-radius: 999px; font-size: 11px; }
 .admin-orders-panel .admin-orders-toolbar .search-form:focus-within { border-color: transparent; }
 @media (max-width: 600px) { .admin-orders-panel .admin-orders-toolbar .search-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .admin-orders-panel .admin-orders-toolbar .search-form .button { grid-column: 1 / -1; } }
+
+/* Product thumbnails share one soft corner radius. */
+.order-item .product-image, .cart-line .product-image { border-radius: 14px; }
+.product-card { border-radius: 18px; }

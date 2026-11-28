@@ -25,7 +25,7 @@ Yêu cầu: **Docker Desktop** (để chạy MariaDB 12.2 & Redis 7), **JDK 17+*
 Sau khi khởi chạy:
 - **Frontend (Vite):** `http://127.0.0.1:5173`
 - **Backend API:** `http://127.0.0.1:8080`
-- **Dữ liệu sẵn có (đồng nhất giữa mọi máy):** 50 sản phẩm / 150 SKU, ảnh nội thất, tồn kho ban đầu tại kho `MAIN`, banner trang chủ & gallery, 3 bài viết mẫu, 2 mã giảm giá (`NEPNHA10`, `CHAOBAN500K`), địa chỉ mẫu và 3 tài khoản dùng mật khẩu `DEMO_PASSWORD`:
+- **Dữ liệu sẵn có (đồng nhất giữa mọi máy):** 90 sản phẩm / 270 SKU, ảnh nội thất, tồn kho ban đầu tại kho `MAIN`, banner trang chủ & gallery, 3 bài viết mẫu, 2 mã giảm giá (`NEPNHA10`, `CHAOBAN500K`), địa chỉ mẫu và 3 tài khoản dùng mật khẩu `DEMO_PASSWORD`:
   - `admin` (`ADMIN`)
   - `staff` (`STAFF`)
   - `customer` (`CUSTOMER`)

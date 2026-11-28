@@ -40,7 +40,7 @@ def schema_sql(database=DEFAULT_DATABASE):
 
 def data_sql():
     return "\n".join((
-        "-- Demo catalog (50 products / 150 SKUs), banners and coupons.",
+        "-- Demo catalog (90 products / 270 SKUs), banners and coupons.",
         "-- Existing SKU IDs, prices, statuses and inventory are retained on rerun.",
         "-- No user accounts/passwords, orders or personal data. Images live in the repository.",
         "SET NAMES utf8mb4;",
@@ -77,12 +77,12 @@ def main():
         ]
         if stale:
             parser.exit(1, "Demo SQL artifact is outdated; run python scripts/build_demo_sql.py.\n")
-        print("Verified demo SQL artifact: registered schema, 50 products / 150 SKUs, banners and coupons.")
+        print("Verified demo SQL artifact: registered schema, 90 products / 270 SKUs, banners and coupons.")
         return
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for name, content in expected.items():
         (args.output_dir / name).write_text(content, encoding="utf-8", newline="\n")
-    print(f"Generated {FULL_FILENAME} ({MIGRATION_RANGE} + 50 products / 150 SKUs + banners + coupons).")
+    print(f"Generated {FULL_FILENAME} ({MIGRATION_RANGE} + 90 products / 270 SKUs + banners + coupons).")
 
 
 if __name__ == "__main__":

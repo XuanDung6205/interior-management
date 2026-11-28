@@ -2,7 +2,7 @@
 
 Actions:
   migrate        Apply V001-V015 idempotently and verify 49 InnoDB tables.
-  seed           Seed unified demo dataset (accounts, 50 products/150 SKUs, banners, articles, coupons).
+  seed           Seed unified demo dataset (accounts, 90 products/270 SKUs, banners, articles, coupons).
   init           Run migrate + seed together (ideal for one-command dev & Docker startup).
   prepare-tests  Provision isolated test databases for Java integration tests.
 
@@ -91,7 +91,7 @@ def run_seed(connection, sql, database):
     sql(content_and_promotions_sql())
     sql(user_linked_demo_sql("admin", "customer"))
     print(
-        f"Seeded {database}: 50 products / 150 SKUs, banners, articles, coupons, "
+        f"Seeded {database}: 90 products / 270 SKUs, banners, articles, coupons, "
         "and demo accounts (admin / staff / customer using DEMO_PASSWORD from .env)."
     )
 

@@ -78,10 +78,11 @@ def main():
                     original = snapshot()
                     execute(data)
                     upgraded = snapshot()
-                    assert all(upgraded.get(sku) == row for sku, row in original.items()), "Upgrade changed existing SKU data"
+                    # Column 2 is the variant name, which the seed renames once from the legacy style suffix.
+                    assert all(upgraded[sku][:2] + upgraded[sku][3:] == row[:2] + row[3:] for sku, row in original.items()), "Upgrade changed existing SKU data"
                     execute(data)
                     assert snapshot() == upgraded, "Rerun changed SKU IDs, prices, status or inventory"
-                    checks.append(f"Upgrade from {legacy_count} to 150 SKUs and repeated seed preserve existing data")
+                    checks.append(f"Upgrade from {legacy_count} to 270 SKUs and repeated seed preserve existing data")
                     before_version = scalar("SELECT SUM(version) FROM products")
                     try:
                         execute(data.replace("COMMIT;", "INSERT INTO catalog_deliberately_missing_table(id) VALUES(1);\nCOMMIT;"))
@@ -92,22 +93,23 @@ def main():
                     assert snapshot() == upgraded
                     checks.append("A failed seed transaction rolls back catalog versions and data")
                 current = snapshot()
-                assert len(current) == 150
-                assert scalar("SELECT COUNT(*) FROM products") == 50
+                assert len(current) == 270
+                assert scalar("SELECT COUNT(*) FROM products") == 90
                 assert not execute("SELECT p.id FROM products p LEFT JOIN product_variants v ON v.product_id=p.id GROUP BY p.id HAVING COUNT(v.id)<>3")
                 assert scalar("SELECT COUNT(*) FROM products p WHERE NOT EXISTS(SELECT 1 FROM product_images i WHERE i.product_id=p.id)") == 0
                 assert scalar("SELECT COUNT(*) FROM product_variants WHERE price<=0 OR width_mm<=0 OR depth_mm<=0 OR height_mm<=0 OR color_name IS NULL") == 0
                 assert scalar("SELECT COUNT(*) FROM products p WHERE NOT EXISTS(SELECT 1 FROM collection_products cp WHERE cp.product_id=p.id)") == 0
-                assert scalar("SELECT COUNT(*) FROM commerce_vector_reindex_outbox WHERE state='PENDING'") == 50
-                assert scalar("SELECT name FROM products WHERE slug='demo-sofa-01-01'") == "Sofa vải Mộc An"
+                assert scalar("SELECT COUNT(*) FROM commerce_vector_reindex_outbox WHERE state='PENDING'") == 90
+                assert scalar("SELECT name FROM products WHERE slug='demo-sofa-01-01'") == "Sofa đôi bọc vải màu kem"
+                assert scalar("SELECT COUNT(DISTINCT name) FROM products") == 90
                 if suffix == "fresh":
                     reference = current
                 elif suffix == "replica":
                     assert current == reference, "Fresh imports did not produce the same SKU IDs and data"
                     checks.append("Two fresh SQL imports produce identical product/SKU IDs and business data")
-            checks.append("All imports: 50 tables, 50 products / 150 SKUs, three variants per product, UTF-8 and linked images/collections/stock")
+            checks.append("All imports: 50 tables, 90 products / 270 SKUs, three variants per product, UTF-8 and linked images/collections/stock")
             report = {"verifiedAtUtc": datetime.now(timezone.utc).isoformat(), "engine": scalar("SELECT VERSION()"),
-                "schema": "V001-V016", "products": 50, "skus": 150, "checks": checks,
+                "schema": "V001-V016", "products": 90, "skus": 270, "checks": checks,
                 "scope": "Disposable Docker MariaDB only; no user records or secrets in shared SQL."}
             if args.output:
                 args.output.parent.mkdir(parents=True, exist_ok=True)

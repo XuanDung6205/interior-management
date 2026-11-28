@@ -35,7 +35,7 @@ docker compose logs --tail 60 app
 
 ## SQL gửi cả nhóm để đồng bộ
 
-Dữ liệu hiện có **50 sản phẩm / 150 SKU**, mỗi sản phẩm ba phiên bản. Gửi [hai file SQL và hướng dẫn HeidiSQL](database/demo/README.md) cùng nhánh `Nhon`: `furniture_shop_demo.sql` cho DB mới (đủ 49 bảng + dữ liệu), `furniture_shop_demo.sql` cho DB đã đủ V015. Bản data nâng từ 62 SKU cũ lên 150, giữ ID/giá/trạng thái/tồn đã sửa; không hard-code lại ID dùng ở giỏ/đơn/kho. SQL được sinh từ migration + seed có version và vector outbox; dùng `python scripts/build_demo_sql.py --check` để kiểm tra file luôn khớp source.
+Dữ liệu hiện có **90 sản phẩm / 270 SKU**, mỗi sản phẩm ba phiên bản. Gửi [hai file SQL và hướng dẫn HeidiSQL](database/demo/README.md) cùng nhánh `Nhon`: `furniture_shop_demo.sql` cho DB mới (đủ 49 bảng + dữ liệu), `furniture_shop_demo.sql` cho DB đã đủ V015. Bản data nâng từ 62 SKU cũ lên 270, giữ ID/giá/trạng thái/tồn đã sửa; không hard-code lại ID dùng ở giỏ/đơn/kho. SQL được sinh từ migration + seed có version và vector outbox; dùng `python scripts/build_demo_sql.py --check` để kiểm tra file luôn khớp source.
 
 ## Phạm vi hoàn thành
 
@@ -44,7 +44,7 @@ Dữ liệu hiện có **50 sản phẩm / 150 SKU**, mỗi sản phẩm ba phi�
 - Gallery nhiều ảnh, sắp thứ tự, alt text, ảnh chung hoặc ảnh gắn SKU; thông số bổ sung. Tạo SKU mới, lưu, rồi gắn ảnh riêng theo ID SKU vừa được cấp.
 - Khách duyệt `/sale`, `/categories/{slug}`, `/collections/{slug}`; tìm tên/mô tả/SKU, lọc giá/chất liệu/màu/nhãn kích thước/số đo/phòng/thương hiệu/danh mục/bộ sưu tập, sắp xếp, phân trang. Chọn danh mục cha lấy cả con đang hoạt động.
 - Chi tiết `/products/{slug}` có gallery theo SKU, chọn phiên bản, giá, số lượng, chất liệu, thông số, bảo hành/chăm sóc và thêm đúng `variantId` vào giỏ.
-- Responsive, điều khiển có nhãn, trạng thái tải/lỗi/thử lại; giữ danh sách trong lúc đổi bộ lọc. 50 thumbnail JPEG 480px cho ảnh catalog; ảnh gốc dùng ở chi tiết, có lazy loading/decoding async và fallback.
+- Responsive, điều khiển có nhãn, trạng thái tải/lỗi/thử lại; giữ danh sách trong lúc đổi bộ lọc. 90 thumbnail JPEG 480px cho ảnh catalog; ảnh gốc dùng ở chi tiết, có lazy loading/decoding async và fallback.
 
 12 bảng phụ trách: `categories`, `rooms`, `brands`, `materials`, `collections`, `products`, `product_variants`, `product_rooms`, `collection_products`, `variant_materials`, `product_images`, `product_specifications`. Không tạo thêm bảng catalog trùng schema đã thống nhất.
 

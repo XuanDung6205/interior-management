@@ -5,7 +5,7 @@
 Thư mục này cung cấp **1 file SQL duy nhất** [furniture_shop_demo.sql](furniture_shop_demo.sql) dùng cho trường hợp cần import nhanh vào một database MariaDB 12.2 trống (hoặc nộp kèm báo cáo):
 
 - Tạo database `furniture_shop_dev` và đầy đủ **50 bảng** từ `V001`–`V016`.
-- Nạp sẵn **50 sản phẩm / 150 SKU**, 11 danh mục cha/con, 3 không gian phòng, 4 chất liệu, 3 bộ sưu tập, ảnh/thông số, tồn ban đầu tại kho `MAIN`, banner trang chủ và 2 mã giảm giá (`NEPNHA10`, `CHAOBAN500K`).
+- Nạp sẵn **90 sản phẩm / 270 SKU**, 20 danh mục cha/con, 4 không gian phòng, 7 chất liệu, 3 bộ sưu tập, ảnh/thông số, tồn ban đầu tại kho `MAIN`, banner trang chủ và 2 mã giảm giá (`NEPNHA10`, `CHAOBAN500K`).
 - Không chứa tài khoản cá nhân hay mật khẩu (tài khoản demo `admin` / `staff` / `customer` được tạo tự động từ `DEMO_PASSWORD` trong `.env` khi chạy `docker compose run --rm db-init seed`).
 
 ## Import thủ công bằng HeidiSQL (tùy chọn)
