@@ -5,9 +5,10 @@ import { BrandLogo } from './BrandLogo';
 import { UnreadBadge } from '../features/notifications/NotificationsPage';
 
 export const rooms = [
-  { key: 'living', slug: 'phong-khach', label: 'Phòng khách', links: [['Sofa', 'demo-sofa', 'sofa'], ['Bàn trà', 'demo-ban-tra', 'coffee-table'], ['Ghế thư giãn', 'demo-ghe-thu-gian', 'armchair']] },
+  { key: 'living', slug: 'phong-khach', label: 'Phòng khách', links: [['Sofa', 'demo-sofa', 'sofa'], ['Bàn trà', 'demo-ban-tra', 'coffee-table'], ['Ghế thư giãn', 'demo-ghe-thu-gian', 'armchair'], ['Kệ TV', 'demo-ke-tv', 'tv'], ['Đèn', 'demo-den', 'lamp'], ['Thảm', 'demo-tham', 'rug']] },
   { key: 'dining', slug: 'phong-an', label: 'Phòng ăn', links: [['Bàn ăn', 'demo-ban-an', 'dining-table'], ['Ghế ăn', 'demo-ghe-an', 'dining-chair']] },
-  { key: 'bedroom', slug: 'phong-ngu', label: 'Phòng ngủ', links: [['Giường', 'demo-giuong', 'bed'], ['Tủ', 'demo-tu-ke', 'wardrobe']] },
+  { key: 'bedroom', slug: 'phong-ngu', label: 'Phòng ngủ', links: [['Giường', 'demo-giuong', 'bed'], ['Tủ', 'demo-tu-ke', 'wardrobe'], ['Tủ quần áo', 'demo-tu-quan-ao', 'closet'], ['Tab đầu giường', 'demo-tab-dau-giuong', 'nightstand'], ['Bàn trang điểm', 'demo-ban-trang-diem', 'mirror']] },
+  { key: 'work', slug: 'phong-lam-viec', label: 'Phòng làm việc', links: [['Bàn làm việc', 'demo-ban-lam-viec', 'desk'], ['Ghế văn phòng', 'demo-ghe-van-phong', 'office-chair']] },
 ];
 const adminLinks = [
   ['/admin', 'Tổng quan quản trị'],

@@ -1,19 +1,19 @@
 import { test, expect } from '@playwright/test';
 
-test('50 demo products appear on Sale and open a purchasable detail page', async ({ page, request }) => {
+test('90 demo products appear on Sale and open a purchasable detail page', async ({ page, request }) => {
   const runtime = await request.get('/api/commerce/runtime');
   expect((await runtime.json()).isolatedData).toBe(true);
   const response = await request.get('/api/catalog/products?query=NN-DEMO&size=100');
   expect(response.ok()).toBe(true);
   const catalog = await response.json();
-  expect(catalog.totalElements).toBe(50);
-  expect(new Set(catalog.items.map(product => product.imageUrl)).size).toBe(50);
+  expect(catalog.totalElements).toBe(90);
+  expect(new Set(catalog.items.map(product => product.imageUrl)).size).toBe(90);
 
   await page.setViewportSize({ width: 1440, height: 950 });
   await page.goto('/sale?query=NN-DEMO');
   await expect(page.getByRole('heading', { name: 'Sale & tất cả sản phẩm.' })).toBeVisible();
   await expect(page.locator('.sale-card')).toHaveCount(12);
-  await expect(page.getByText('50 sản phẩm')).toBeVisible();
+  await expect(page.getByText('90 sản phẩm')).toBeVisible();
   await page.screenshot({ path: 'test-results/catalog-sale-desktop.png', fullPage: true });
   await page.locator('.sale-card').first().click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -38,7 +38,7 @@ test('room menus show room products without cart and Home uses three different f
   expect(sources.every(source => !inspiration.includes(source))).toBe(true);
   await expect.poll(() => featured.evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);
 
-  for (const [label, slug] of [['Phòng khách', 'phong-khach'], ['Phòng ăn', 'phong-an'], ['Phòng ngủ', 'phong-ngu']]) {
+  for (const [label, slug] of [['Phòng khách', 'phong-khach'], ['Phòng ăn', 'phong-an'], ['Phòng ngủ', 'phong-ngu'], ['Phòng làm việc', 'phong-lam-viec']]) {
     const response = await request.get(`/api/catalog/products?room=${slug}&size=100`);
     expect(response.ok()).toBe(true);
     expect((await response.json()).totalElements).toBeGreaterThan(0);

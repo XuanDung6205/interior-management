@@ -72,3 +72,19 @@
 .store-header.is-admin .store-admin-group > button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; }
 .store-header.is-admin .store-admin-group > button[aria-expanded='true'] { border-color: var(--teal); background: #f6f8f5; }
 @media (max-width: 700px) { .store-admin-badge { display: none; } }
+
+/* Four room menus: tighten the desktop header on laptop widths so links never run into the actions. */
+@media (min-width: 1101px) and (max-width: 1599px) {
+  .store-header-inner { gap: 18px; padding: 0 22px; }
+  .store-header .store-navigation { gap: 8px; }
+  .store-header .store-navigation>a, .store-header .store-nav-group>button { gap: 4px; font-size: 12.5px; }
+  .store-header .brand-logo-name { font-size: 22px; }
+  .store-header .brand-logo-tagline { display: none; }
+  .store-header .store-actions { gap: 0; }
+  .store-header .store-icon-button { width: 38px; }
+}
+@media (min-width: 1101px) and (max-width: 1279px) {
+  .store-header .store-navigation { gap: 5px; }
+  .store-header .store-navigation>a, .store-header .store-nav-group>button { gap: 2px; font-size: 12px; }
+  .store-header .store-nav-group>button>svg { width: 12px; }
+}

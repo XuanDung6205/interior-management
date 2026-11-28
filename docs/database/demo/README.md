@@ -1,6 +1,6 @@
 # SQL đồng bộ dữ liệu Thành viên 2
 
-Gửi thư mục này cùng nhánh **Nhon** cho các thành viên. Dùng **MariaDB 12.2 trong Docker** theo `docker-compose.yml`. Bộ dữ liệu có **50 sản phẩm / 150 SKU**, mỗi sản phẩm ba SKU; 11 danh mục cha/con, ba phòng, bốn chất liệu, ba bộ sưu tập, ảnh/thông số và tồn ban đầu ở kho MAIN.
+Gửi thư mục này cùng nhánh **Nhon** cho các thành viên. Dùng **MariaDB 12.2 trong Docker** theo `docker-compose.yml`. Bộ dữ liệu có **90 sản phẩm / 270 SKU**, mỗi sản phẩm ba SKU; 20 danh mục cha/con, bốn phòng, bảy chất liệu, ba bộ sưu tập, ảnh/thông số và tồn ban đầu ở kho MAIN.
 
 | File | Dùng khi nào | Nội dung |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Tài khoản demo được tạo riêng bằng `docker compose run --rm demo`, d
 - Import file full giống nhau vào database mới sẽ có cùng ID sản phẩm/SKU và dữ liệu ban đầu; đã kiểm tra trên hai database độc lập.
 - Nếu database đã có dữ liệu, seed tra theo slug/mã SKU và giữ ID hiện có. Các module giỏ/đơn/kho phải tra `product_variants.id` từ mã `sku`, tránh tự giả định ID bằng một số cố định.
 - Tạm ngừng chỉnh catalog qua giao diện trong lúc import. Mỗi lần seed tăng `products.version` để cửa sổ quản trị đang mở phải tải lại, đồng thời đưa các sản phẩm demo vào vector outbox hiện có. Giao diện công khai có Redis TTL 60 giây nên có thể cần tối đa 60 giây để thấy SKU vừa thêm bằng SQL.
-- Tồn ban đầu: SKU gốc 12, SKU bổ sung 8. Chạy lại giữ tồn đã điều chỉnh, giá, trạng thái và các SKU do thành viên khác tạo. DB có dữ liệu riêng có thể nhiều hơn 50 sản phẩm / 150 SKU.
+- Tồn ban đầu: SKU gốc 12, SKU bổ sung 8. Chạy lại giữ tồn đã điều chỉnh, giá, trạng thái và các SKU do thành viên khác tạo. DB có dữ liệu riêng có thể nhiều hơn 90 sản phẩm / 270 SKU.
 
 Kiểm tra sau import:
 
@@ -40,7 +40,7 @@ WHERE v.sku LIKE 'NN-DEMO-%'
 ORDER BY p.slug, v.sku;
 ```
 
-DB mới cho kết quả 50 sản phẩm và 150 SKU. Ví dụ `NN-DEMO-01-01` có hai phiên bản thêm là `NN-DEMO-01-01-BE-L`, `NN-DEMO-01-01-NAU-M`. Các mã cũ trong bản 62 SKU được giữ lại.
+DB mới cho kết quả 90 sản phẩm và 270 SKU. Ví dụ `NN-DEMO-01-01` có hai phiên bản thêm là `NN-DEMO-01-01-BE-L`, `NN-DEMO-01-01-NAU-M`. Các mã cũ trong bản 62 SKU được giữ lại.
 
 ## Tái tạo và kiểm chứng
 
