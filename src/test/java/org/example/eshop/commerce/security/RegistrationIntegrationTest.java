@@ -173,6 +173,8 @@ class RegistrationIntegrationTest {
                         .content("{\"email\":\"missing-" + email + "\"}"))
                 .andExpect(status().isAccepted())
                 .andExpect(content().json(genericMessage));
+        // The configuration check runs for every request (same answer for any address); only a real account gets mail.
+        verify(emails, times(2)).ensureConfigured();
         verifyNoMoreInteractions(emails);
 
         String resetBody = "{\"token\":\"" + token + "\",\"newPassword\":\"new-secret-123\",\"confirmPassword\":\"new-secret-123\"}";
