@@ -111,3 +111,5 @@ ngay từ đầu, vì ảnh sẽ không khớp với món đồ.
 - Tên phiên bản mặc định đổi từ hậu tố cũ (Mộc An, Sương Mai…) sang tên màu, vì hậu tố
   cũ vẫn hiện ở trang chi tiết và giỏ hàng. Seed chỉ đổi những dòng còn mang tên cũ.
 - Header thu gọn trên màn hình 1101–1599px để đủ chỗ cho menu "Phòng làm việc".
+- Đổi cách đặt tên theo yêu cầu của người dùng: bỏ tên địa danh/thiên nhiên (nghe gượng, ví dụ
+  "Kệ TV Sông Hàn"), dùng tên mô tả đúng món trong ảnh, ví dụ "Kệ TV hai màu xám trắng".

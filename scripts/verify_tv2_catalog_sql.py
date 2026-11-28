@@ -100,7 +100,7 @@ def main():
                 assert scalar("SELECT COUNT(*) FROM product_variants WHERE price<=0 OR width_mm<=0 OR depth_mm<=0 OR height_mm<=0 OR color_name IS NULL") == 0
                 assert scalar("SELECT COUNT(*) FROM products p WHERE NOT EXISTS(SELECT 1 FROM collection_products cp WHERE cp.product_id=p.id)") == 0
                 assert scalar("SELECT COUNT(*) FROM commerce_vector_reindex_outbox WHERE state='PENDING'") == 90
-                assert scalar("SELECT name FROM products WHERE slug='demo-sofa-01-01'") == "Sofa vải Hội An"
+                assert scalar("SELECT name FROM products WHERE slug='demo-sofa-01-01'") == "Sofa đôi bọc vải màu kem"
                 assert scalar("SELECT COUNT(DISTINCT name) FROM products") == 90
                 if suffix == "fresh":
                     reference = current

@@ -146,3 +146,7 @@
   .home-shop-item { flex: 0 0 112px; scroll-snap-align: start; }
 }
 @media (prefers-reduced-motion: reduce) { .home-shop-item, .home-shop-icon { transition: none; } .home-shop-item:hover { transform: none; } }
+
+/* Softer, rounded photos on the home page. */
+.home-inspiration-image { border-radius: 22px; }
+.home-product-card .product-image { border-radius: 20px; }

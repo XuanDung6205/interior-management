@@ -40,7 +40,7 @@ test('TV2 admin editor persists a decimal price and responsive taxonomy form', a
   await page.goto('/admin/catalog');
   await page.getByLabel('Tìm trong catalog').fill('NN-DEMO-01-01');
   await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
-  await page.getByRole('button', { name: 'Sửa Sofa vải Hội An', exact: true }).click();
+  await page.getByRole('button', { name: 'Sửa Sofa đôi bọc vải màu kem', exact: true }).click();
   await page.getByLabel('Giá bán (₫) *', { exact: true }).first().fill('12900000.00');
   await page.getByRole('button', { name: 'Lưu sản phẩm', exact: true }).click();
   await expect(page.getByText('Đã lưu sản phẩm và các phiên bản.')).toBeVisible();
