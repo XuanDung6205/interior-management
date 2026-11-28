@@ -65,9 +65,14 @@ svg { vertical-align: middle; }
 .page-shell:focus { outline: none; }
 .breadcrumb { display: flex; gap: 10px; font-size: 10px; color: var(--muted); margin: 2px 0 30px; }
 .breadcrumb span:last-child { color: var(--ink); }
-.admin-overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 16px; }
-.admin-overview-card { display: grid; align-content: space-between; gap: 15px; min-height: 132px; padding: 21px; }
-.admin-overview-card:hover { border-color: #9aaea2; box-shadow: 0 5px 18px #174e4710; }
+.admin-overview { display: grid; gap: 30px; }
+.admin-overview-group-title { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; font-family: 'Be Vietnam Pro', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--wood); }
+.admin-overview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.admin-overview-card { display: grid; align-content: start; gap: 10px; min-height: 150px; padding: 20px; border-radius: 16px; transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+.admin-overview-card:hover { border-color: var(--teal); box-shadow: 0 10px 24px rgba(23, 78, 71, .08); transform: translateY(-2px); }
+.admin-overview-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #eef1ec; color: var(--teal); transition: background .2s ease, color .2s ease; }
+.admin-overview-card:hover .admin-overview-icon { background: var(--teal); color: #fffefa; }
+@media (prefers-reduced-motion: reduce) { .admin-overview-card, .admin-overview-icon { transition: none; } .admin-overview-card:hover { transform: none; } }
 .admin-overview-card-title { display: flex; align-items: center; justify-content: space-between; gap: 15px; color: var(--teal); font-weight: 600; }
 .admin-overview-card .muted { font-size: 11px; }
 .page-heading { display: flex; justify-content: space-between; align-items: center; gap: 32px; margin-bottom: 36px; }
@@ -1016,3 +1021,14 @@ input[type='radio'] { accent-color: var(--teal); width: 18px; height: 18px; min-
 h1 .order-code { font-size: .6em; vertical-align: middle; color: var(--ink); }
 h2 .order-code { font-size: .86em; }
 @media (max-width: 600px) { h1 .order-code { display: block; margin-top: 8px; font-size: .5em; } }
+
+/* Admin orders filter: search on its own row, the two dates and the button side by side below it. */
+.admin-orders-panel .admin-orders-toolbar .search-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 10px 12px; width: min(100%, 620px); max-width: none; padding: 0; border: 0; background: transparent; }
+.admin-orders-panel .admin-orders-toolbar .search-form > svg { display: none; }
+.admin-orders-panel .admin-orders-toolbar .search-form > input[type="search"] { grid-column: 1 / -1; min-height: 44px; padding: 10px 16px; border: 1px solid #c9cabd; border-radius: 999px; background: var(--paper); font-size: 12px; }
+.admin-orders-panel .admin-orders-toolbar .search-form > input[type="search"]:focus { border-color: var(--teal); }
+.admin-orders-panel .admin-orders-toolbar .search-form .order-date-filter label { font-size: 10px; font-weight: 600; color: var(--muted); }
+.admin-orders-panel .admin-orders-toolbar .search-form .order-date-filter input { padding: 8px 12px; border: 1px solid #c9cabd; border-radius: 10px; background: var(--paper); }
+.admin-orders-panel .admin-orders-toolbar .search-form .button { min-height: 44px; padding: 0 20px; border-radius: 999px; font-size: 11px; }
+.admin-orders-panel .admin-orders-toolbar .search-form:focus-within { border-color: transparent; }
+@media (max-width: 600px) { .admin-orders-panel .admin-orders-toolbar .search-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .admin-orders-panel .admin-orders-toolbar .search-form .button { grid-column: 1 / -1; } }

@@ -1,0 +1,17 @@
+/* Admin dashboard KPIs. Scoped to .dashboard-page so the operations page keeps its own metric look. */
+.dashboard-page .order-section-body { border-radius: 16px; }
+.dashboard-page .order-section-body h2 { font-family: 'Lora', Georgia, serif; font-size: 20px; font-weight: 500; margin-bottom: 16px; }
+.dashboard-page .operations-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 0; }
+.dashboard-page .operations-metrics > div { display: grid; gap: 6px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: #fcfbf7; }
+.dashboard-page .operations-metrics dt { font-size: 11px; font-weight: 500; color: var(--muted); }
+.dashboard-page .operations-metrics dd { margin: 0; font-size: 22px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.dashboard-page .dashboard-kpi-icon { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 4px; border-radius: 11px; background: #eef1ec; color: var(--teal); }
+.dashboard-page .dashboard-kpi.is-primary { background: linear-gradient(135deg, #1f3a35, #174e47); border-color: transparent; }
+.dashboard-page .dashboard-kpi.is-primary dt { color: #c9d7d0; }
+.dashboard-page .dashboard-kpi.is-primary dd { color: #fffefa; }
+.dashboard-page .dashboard-kpi.is-primary .dashboard-kpi-icon { background: rgba(255, 255, 255, .12); color: #f4ecdd; }
+.dashboard-page .dashboard-status { border-left: 3px solid #d8d4c6; }
+.dashboard-page .dashboard-status.status-completed { border-left-color: #2f7a5f; }
+.dashboard-page .dashboard-status.status-cancelled { border-left-color: var(--error); }
+.dashboard-page .dashboard-status.status-processing, .dashboard-page .dashboard-status.status-confirmed { border-left-color: var(--teal); }
+.dashboard-page .dashboard-status.status-pending_confirmation { border-left-color: var(--wood); }

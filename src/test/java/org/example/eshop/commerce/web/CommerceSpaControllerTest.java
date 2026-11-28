@@ -1,5 +1,10 @@
 package org.example.eshop.commerce.web;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -19,6 +24,21 @@ class CommerceSpaControllerTest {
                 "/admin/inventory/dispatch", "/admin/inventory/shipments"}) {
             mvc.perform(get(path)).andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
         }
+    }
+
+    /** Every React route must survive a refresh or a pasted link in the packaged JAR. */
+    @Test void everyReactRouteInAppJsxForwardsToTheReactEntry() throws Exception {
+        String app = Files.readString(Path.of("frontend", "src", "App.jsx"));
+        Matcher route = Pattern.compile("<Route path=\"([^\"]+)\"").matcher(app);
+        int checked = 0;
+        while (route.find()) {
+            String path = route.group(1);
+            if (path.equals("*")) continue;
+            String sample = path.replaceAll(":id\\b", "123").replaceAll(":[A-Za-z]+", "demo-slug");
+            mvc.perform(get(sample)).andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+            checked++;
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(checked > 30, "Expected to read the React routes from App.jsx");
     }
 
     @Test void apiAssetAndUnknownPathsAreNeverConsumedByTheSpaController() throws Exception {
