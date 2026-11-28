@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppC
 @SpringBootTest(classes=CommerceApplication.class, properties={"commerce.jobs.enabled=false", "spring.ai.gemini.api-key="})
 @Import(VectorRuntimeIntegrationTest.FixtureConfiguration.class)
 @ActiveProfiles("commerce")
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL", matches=".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL", matches=".*furniture_shop_test_.*")
 class VectorRuntimeIntegrationTest {
     static final AtomicReference<Instant> NOW = new AtomicReference<>(Instant.parse("2026-11-26T08:00:00Z"));
     static final AtomicInteger REQUESTS = new AtomicInteger();
@@ -82,7 +82,7 @@ class VectorRuntimeIntegrationTest {
         }
     }
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> System.getenv("TV3_TEST_DB_URL"));
+        r.add("spring.datasource.url", () -> System.getenv("COMMERCE_TEST_DB_URL"));
         r.add("spring.datasource.username", () -> System.getenv().getOrDefault("DB_USERNAME","root"));
         r.add("spring.datasource.password", () -> System.getenv("DB_PASSWORD"));
     }

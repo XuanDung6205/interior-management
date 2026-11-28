@@ -37,10 +37,10 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 @SpringBootTest(classes = CommerceApplication.class)
 @ActiveProfiles("commerce")
 @TestPropertySource(properties = "commerce.jobs.enabled=false")
-@EnabledIfEnvironmentVariable(named = "TV3_TEST_DB_URL", matches = ".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named = "COMMERCE_TEST_DB_URL", matches = ".*furniture_shop_test_.*")
 class RegistrationIntegrationTest {
     @DynamicPropertySource static void properties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> System.getenv("TV3_TEST_DB_URL"));
+        registry.add("spring.datasource.url", () -> System.getenv("COMMERCE_TEST_DB_URL"));
         registry.add("spring.datasource.username", () -> System.getenv().getOrDefault("DB_USERNAME", "root"));
         registry.add("spring.datasource.password", () -> System.getenv("DB_PASSWORD"));
     }

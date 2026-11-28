@@ -89,7 +89,7 @@ export default function WishlistPage() {
               <p className="muted small">
                 {!item.active ? 'Ngừng bán' : item.totalAvailable > 0 ? `Còn sẵn: ${item.totalAvailable}` : 'Tạm hết hàng'}
               </p>
-              <div className="tv5-row-actions">
+              <div className="commerce-row-actions">
                 <button
                   className="button secondary"
                   disabled={busyId === item.productId || !item.active || item.totalAvailable < 1 || !item.defaultVariantId}

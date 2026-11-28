@@ -1,7 +1,7 @@
 package org.example.eshop.commerce.inventory;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.port.CurrentActorPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -24,9 +24,9 @@ public class InventoryReceiptService {
     private final JdbcTemplate jdbc;
     private final CurrentActorPort actors;
     private final Clock clock;
-    private final Tv5Cache cache;
+    private final CommerceReadCache cache;
 
-    public InventoryReceiptService(JdbcTemplate jdbc, CurrentActorPort actors, Clock clock, Tv5Cache cache) {
+    public InventoryReceiptService(JdbcTemplate jdbc, CurrentActorPort actors, Clock clock, CommerceReadCache cache) {
         this.jdbc = jdbc;
         this.actors = actors;
         this.clock = clock;
@@ -139,7 +139,7 @@ public class InventoryReceiptService {
             statement.setObject(8, now);
             return statement;
         }, keys);
-        cache.evictAfterCommit(Tv5Cache.DASHBOARD);
+        cache.evictAfterCommit(CommerceReadCache.DASHBOARD);
         return view(keys.getKey().longValue(), false);
     }
 

@@ -35,10 +35,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @org.springframework.test.context.TestPropertySource(properties="commerce.jobs.enabled=false")
 @SpringBootTest(classes=CommerceApplication.class)
 @ActiveProfiles("commerce")
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL", matches=".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL", matches=".*furniture_shop_test_.*")
 class CommerceDatabaseTest {
     @DynamicPropertySource static void properties(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url",()->System.getenv("TV3_TEST_DB_URL"));
+        r.add("spring.datasource.url",()->System.getenv("COMMERCE_TEST_DB_URL"));
         r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));
         r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));
         r.add("spring.jpa.hibernate.ddl-auto",()->"validate");
@@ -47,9 +47,9 @@ class CommerceDatabaseTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
     MockMvc mvc;
-    final CommercePrincipal admin=new CommercePrincipal(101L,"tv3-admin","Admin",null,Set.of("ADMIN"));
-    final CommercePrincipal customer=new CommercePrincipal(102L,"tv3-customer","Customer",null,Set.of("CUSTOMER"));
-    final CommercePrincipal other=new CommercePrincipal(103L,"tv3-other","Other",null,Set.of("CUSTOMER"));
+    final CommercePrincipal admin=new CommercePrincipal(101L,"commerce-admin","Admin",null,Set.of("ADMIN"));
+    final CommercePrincipal customer=new CommercePrincipal(102L,"commerce-customer","Customer",null,Set.of("CUSTOMER"));
+    final CommercePrincipal other=new CommercePrincipal(103L,"commerce-other","Other",null,Set.of("CUSTOMER"));
 
     @BeforeEach void reset() {
         assertTrue(jdbc.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));
@@ -180,11 +180,11 @@ class CommerceDatabaseTest {
     }
     @Test void usedCouponCannotBeDeletedAndSnapshotsSurviveDeactivation() throws Exception {
         long id=createCoupon("USED10");
-        jdbc.update("INSERT INTO orders(order_number,user_id,idempotency_key,subtotal,discount_amount,grand_total,coupon_id,coupon_code_snapshot) VALUES('TV3-ORDER',102,'tv3-order-key',100,10,90,?,'USED10')",id);
+        jdbc.update("INSERT INTO orders(order_number,user_id,idempotency_key,subtotal,discount_amount,grand_total,coupon_id,coupon_code_snapshot) VALUES('DEMO-ORDER',102,'demo-order-key',100,10,90,?,'USED10')",id);
         mvc.perform(delete("/api/admin/coupons/"+id).with(user(admin)).with(csrf())).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COUPON_IN_USE"));
         mvc.perform(patch("/api/admin/coupons/"+id).with(user(admin)).with(csrf()).contentType("application/json").content("{\"code\":\"RENAMED\"}")).andExpect(status().isConflict());
         mvc.perform(patch("/api/admin/coupons/"+id).with(user(admin)).with(csrf()).contentType("application/json").content("{\"isActive\":false}")).andExpect(status().isOk());
-        assertEquals("USED10",jdbc.queryForObject("SELECT coupon_code_snapshot FROM orders WHERE order_number='TV3-ORDER'",String.class));
-        assertEquals(0,jdbc.queryForObject("SELECT grand_total FROM orders WHERE order_number='TV3-ORDER'",java.math.BigDecimal.class).compareTo(new java.math.BigDecimal("90")));
+        assertEquals("USED10",jdbc.queryForObject("SELECT coupon_code_snapshot FROM orders WHERE order_number='DEMO-ORDER'",String.class));
+        assertEquals(0,jdbc.queryForObject("SELECT grand_total FROM orders WHERE order_number='DEMO-ORDER'",java.math.BigDecimal.class).compareTo(new java.math.BigDecimal("90")));
     }
 }

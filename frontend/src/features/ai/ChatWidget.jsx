@@ -96,15 +96,15 @@ export default function ChatWidget() {
   }
 
   return (
-    <div className="tv5-chat-root">
+    <div className="commerce-chat-root">
       {open ? (
-        <section className="panel tv5-chat-box" aria-label="Trợ lý tư vấn nội thất">
+        <section className="panel commerce-chat-box" aria-label="Trợ lý tư vấn nội thất">
           <div className="panel-heading">
             <div>
               <h2>Tư vấn nội thất</h2>
               <span className="muted small">Giá & tồn kho cập nhật trực tiếp từ cửa hàng</span>
             </div>
-            <div className="tv5-chat-head-actions">
+            <div className="commerce-chat-head-actions">
               <button type="button" className="text-button" disabled={busy} onClick={toggleHistory}>
                 {historyOpen ? 'Quay lại' : 'Lịch sử'}
               </button>
@@ -118,16 +118,16 @@ export default function ChatWidget() {
           </div>
 
           {historyOpen ? (
-            <div className="tv5-chat-messages">
+            <div className="commerce-chat-messages">
               {loadingHistory ? (
                 <p className="muted small">Đang tải các cuộc trò chuyện cũ…</p>
               ) : conversations.length ? (
-                <div className="tv5-chat-history-list">
+                <div className="commerce-chat-history-list">
                   {conversations.map(item => (
                     <button
                       type="button"
                       key={item.publicId}
-                      className={`tv5-chat-history-item${conversationId === item.publicId ? ' active' : ''}`}
+                      className={`commerce-chat-history-item${conversationId === item.publicId ? ' active' : ''}`}
                       onClick={() => openConversation(item.publicId)}
                     >
                       <strong>{item.title || 'Cuộc trò chuyện tư vấn'}</strong>
@@ -140,17 +140,17 @@ export default function ChatWidget() {
               )}
             </div>
           ) : (
-            <div className="tv5-chat-messages" ref={listRef}>
+            <div className="commerce-chat-messages" ref={listRef}>
               {messages.length === 0 && (
                 <p className="muted small">
                   Hỏi thoải mái về sofa, bàn trà, phòng khách, chất liệu gỗ hay tầm giá (VD: "Tư vấn bàn trà gỗ dưới 5 triệu").
                 </p>
               )}
               {messages.map((msg, idx) => (
-                <div key={idx} className={`tv5-chat-bubble ${msg.role === 'USER' ? 'user' : 'assistant'}`}>
+                <div key={idx} className={`commerce-chat-bubble ${msg.role === 'USER' ? 'user' : 'assistant'}`}>
                   <p>{msg.content}</p>
                   {msg.sources?.length > 0 && (
-                    <ul className="tv5-chat-sources">
+                    <ul className="commerce-chat-sources">
                       {msg.sources.map(src => (
                         <li key={`${src.productId}-${src.sku}`}>
                           {/* Có slug thì bấm nhảy thẳng qua trang chi tiết sp, ko có thì về trang Sale */}
@@ -171,10 +171,10 @@ export default function ChatWidget() {
           )}
 
           <ErrorNotice error={error} />
-          <form className="tv5-chat-form" onSubmit={submit}>
-            <label className="sr-only" htmlFor="tv5-chat-input">Nhập câu hỏi tư vấn</label>
+          <form className="commerce-chat-form" onSubmit={submit}>
+            <label className="sr-only" htmlFor="commerce-chat-input">Nhập câu hỏi tư vấn</label>
             <input
-              id="tv5-chat-input"
+              id="commerce-chat-input"
               maxLength={1000}
               value={input}
               disabled={busy}
@@ -185,7 +185,7 @@ export default function ChatWidget() {
           </form>
         </section>
       ) : (
-        <button className="button tv5-chat-toggle" onClick={() => setOpen(true)}>
+        <button className="button commerce-chat-toggle" onClick={() => setOpen(true)}>
           Tư vấn nội thất
         </button>
       )}

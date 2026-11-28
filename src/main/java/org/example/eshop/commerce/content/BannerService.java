@@ -1,6 +1,6 @@
 package org.example.eshop.commerce.content;
 
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.common.CommerceException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -30,9 +30,9 @@ public class BannerService {
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
-    private final Tv5Cache cache;
+    private final CommerceReadCache cache;
 
-    public BannerService(JdbcTemplate jdbc, Clock clock, Tv5Cache cache) {
+    public BannerService(JdbcTemplate jdbc, Clock clock, CommerceReadCache cache) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.cache = cache;
@@ -60,7 +60,7 @@ public class BannerService {
     public List<BannerView> listPublic(String placement) {
         String target = ContentValidation.trimToNull(placement);
         String normalized = target == null ? "HOME_HERO" : target.toUpperCase(Locale.ROOT);
-        return cache.getOrLoad(Tv5Cache.BANNERS, normalized, PUBLIC_CACHE_TTL, BANNER_LIST_TYPE, () -> {
+        return cache.getOrLoad(CommerceReadCache.BANNERS, normalized, PUBLIC_CACHE_TTL, BANNER_LIST_TYPE, () -> {
             // Quy ước dự án: cột DATETIME(6) trong MariaDB lưu theo giờ UTC
             LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
             return jdbc.query("""
@@ -155,7 +155,7 @@ public class BannerService {
             return ps;
         }, keyHolder);
 
-        cache.evictAfterCommit(Tv5Cache.BANNERS);
+        cache.evictAfterCommit(CommerceReadCache.BANNERS);
         return getAdmin(keyHolder.getKey().longValue());
     }
 
@@ -176,7 +176,7 @@ public class BannerService {
                 data.title, data.subtitle, data.imageUrl, data.mobileImageUrl, data.altText,
                 data.targetUrl, data.placement, data.sortOrder, data.active,
                 toUtcDateTime(req.startsAt()), toUtcDateTime(req.endsAt()), now, id);
-        cache.evictAfterCommit(Tv5Cache.BANNERS);
+        cache.evictAfterCommit(CommerceReadCache.BANNERS);
         return getAdmin(id);
     }
 
@@ -187,7 +187,7 @@ public class BannerService {
         if (affected == 0) {
             throw CommerceException.notFound("Không tìm thấy banner.");
         }
-        cache.evictAfterCommit(Tv5Cache.BANNERS);
+        cache.evictAfterCommit(CommerceReadCache.BANNERS);
     }
 
     // Gom toàn bộ lỗi từng field vào Map để frontend highlight đúng ô nhập sai

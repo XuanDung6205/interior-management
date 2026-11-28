@@ -33,12 +33,12 @@ it('retries a returned shipment with the same body and key after losing the resp
   await user.click(screen.getByRole('checkbox', { name: /Tôi xác nhận hàng đã thực sự về kho/ }));
   await user.click(submit);
   await screen.findByText('Mất kết nối khi hoàn hàng');
-  expect(sessionStorage.getItem('tv4.shipment.pending.7')).toContain('shipment-status-001');
+  expect(sessionStorage.getItem('commerce.inventory.shipment.pending.7')).toContain('shipment-status-001');
   await user.click(screen.getByRole('button', { name: 'Kiểm tra và gửi lại' }));
   await screen.findByText(/Cập nhật đã được ghi nhận trước đó/);
   expect(calls).toHaveLength(2);
   expect(calls[0]).toEqual(calls[1]);
-  await waitFor(() => expect(sessionStorage.getItem('tv4.shipment.pending.7')).toBeNull());
+  await waitFor(() => expect(sessionStorage.getItem('commerce.inventory.shipment.pending.7')).toBeNull());
 });
 
 it('saves a delivery window and retries the same schedule after an uncertain response', async () => {
@@ -64,7 +64,7 @@ it('saves a delivery window and retries the same schedule after an uncertain res
   fireEvent.change(screen.getByLabelText('Kết thúc giao'), { target: { value: '2026-11-25T12:00' } });
   await user.click(screen.getByRole('button', { name: 'Lưu lịch' }));
   await screen.findByText('Mất kết nối khi đặt lịch');
-  expect(sessionStorage.getItem('tv4.shipment.schedule.pending.7')).toContain('schedule-request-001');
+  expect(sessionStorage.getItem('commerce.inventory.shipment.schedule.pending.7')).toContain('schedule-request-001');
   await user.click(screen.getByRole('button', { name: 'Kiểm tra lịch và gửi lại' }));
   await screen.findByText(/Cập nhật đã được ghi nhận trước đó/);
   expect(calls).toHaveLength(2);

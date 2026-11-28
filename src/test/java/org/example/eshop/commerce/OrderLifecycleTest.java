@@ -23,9 +23,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @org.springframework.test.context.TestPropertySource(properties="commerce.jobs.enabled=false")
 @SpringBootTest(classes=CommerceApplication.class)
 @ActiveProfiles("commerce")
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL",matches=".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 class OrderLifecycleTest {
-    @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("TV3_TEST_DB_URL"));r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));}
+    @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("COMMERCE_TEST_DB_URL"));r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));}
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
     @Autowired WebApplicationContext context;
@@ -36,7 +36,7 @@ class OrderLifecycleTest {
     final CommercePrincipal staff=new CommercePrincipal(104L,"staff","Staff",null,Set.of("STAFF"));
     @BeforeEach void setup(){
         assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));
-        db.execute("DROP TRIGGER IF EXISTS tv3_fail_audit");
+        db.execute("DROP TRIGGER IF EXISTS ord_fail_audit");
         for(String table:List.of("audit_logs","refunds","payment_events","payments","shipment_items","shipments","inventory_movements","inventory_reservations","coupon_redemptions","order_status_history","order_addresses","order_items","orders","cart_items","carts","coupons","user_addresses","inventory_balances","product_images","variant_materials","product_variants","products","categories","user_roles","users"))db.update("DELETE FROM "+table);
         for(var actor:List.of(admin,customer,other,staff)){db.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",actor.id(),actor.getUsername(),actor.getUsername()+"@example.invalid","unused",actor.getUsername());db.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",actor.id(),actor.roles().iterator().next());}
         db.update("UPDATE users SET full_name='Khách_An' WHERE id=102");
@@ -106,8 +106,8 @@ class OrderLifecycleTest {
         long id=order(customer,false);db.update("UPDATE payments SET status='SUCCEEDED',paid_at=UTC_TIMESTAMP(6)");transition(id,"PENDING_CONFIRMATION","CANCELLED","Đổi ý",200);transition(id,"PENDING_CONFIRMATION","CANCELLED","Đổi ý",200);assertEquals("SUCCEEDED",db.queryForObject("SELECT status FROM payments",String.class));assertEquals(1,count("refunds"));assertEquals("PENDING",db.queryForObject("SELECT status FROM refunds",String.class));
     }
     @Test void failedAuditRollsBackTheWholeCancellation()throws Exception{
-        long id=order(customer,false);db.execute("CREATE TRIGGER tv3_fail_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced audit failure'");
-        try{assertThrows(Exception.class,()->transition(id,"PENDING_CONFIRMATION","CANCELLED","Lỗi audit",200));}finally{db.execute("DROP TRIGGER tv3_fail_audit");}
+        long id=order(customer,false);db.execute("CREATE TRIGGER ord_fail_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced audit failure'");
+        try{assertThrows(Exception.class,()->transition(id,"PENDING_CONFIRMATION","CANCELLED","Lỗi audit",200));}finally{db.execute("DROP TRIGGER ord_fail_audit");}
         assertEquals("PENDING_CONFIRMATION",db.queryForObject("SELECT status FROM orders WHERE id=?",String.class,id));assertEquals(2,db.queryForObject("SELECT SUM(reserved_quantity) FROM inventory_balances",Integer.class));assertEquals("PENDING",db.queryForObject("SELECT status FROM payments",String.class));assertEquals(1,count("order_status_history"));assertEquals(0,count("audit_logs"));
     }
     @Test void concurrentSameTransitionHasOneEffect()throws Exception{
@@ -124,7 +124,7 @@ class OrderLifecycleTest {
     }
     long dispatchThroughApi(long id)throws Exception{
         long warehouse=db.queryForObject("SELECT id FROM warehouses WHERE code='MAIN'",Long.class);
-        var body=Map.of("warehouseId",warehouse,"carrier","Integration delivery","trackingNumber",UUID.randomUUID().toString(),"note","Kiểm thử ghép TV3/TV4");
+        var body=Map.of("warehouseId",warehouse,"carrier","Integration delivery","trackingNumber",UUID.randomUUID().toString(),"note","Kiểm thử ghép Commerce/Inventory");
         return json(mvc.perform(post("/api/admin/inventory/orders/"+id+"/dispatch").header("Idempotency-Key","dispatch-http-"+UUID.randomUUID()).with(user(admin)).with(csrf()).contentType("application/json").content(mapper.writeValueAsString(body))).andExpect(status().isOk()).andReturn()).get("shipmentId").asLong();
     }
     void deliverThroughApi(long shipment,String key)throws Exception{

@@ -49,7 +49,7 @@ export default function ArticlesPage() {
         <h1>Tạp chí Nếp Nhà<span className="heading-dot">.</span></h1>
         <p>Gợi ý bài trí, chọn chất liệu và giữ gìn đồ nội thất trong tổ ấm của bạn.</p>
       </div>
-      <div className="tv5-row-actions">
+      <div className="commerce-row-actions">
         {isStaff && (
           // Nếu là admin/staff thì hiện nút tắt qua trang quản trị viết bài luôn cho tiện
           <Link to="/admin/content" className="button">Quản lý / Viết bài</Link>

@@ -97,7 +97,7 @@ export default function ReviewsPage() {
           <h2>Đánh giá: {selected.productName} ({selected.variantName})</h2>
           <button className="text-button" onClick={() => setSelected(null)}>Đóng</button>
         </div>
-        <form onSubmit={submitReview} className="tv5-form-pad">
+        <form onSubmit={submitReview} className="commerce-form-pad">
           <div className="form-grid">
             <div className="form-field">
               <label htmlFor="rev-rating">Số sao</label>
@@ -141,8 +141,8 @@ export default function ReviewsPage() {
           <div className="order-section-body">
             {eligible?.length ? eligible.map(item => (
               <div className="payment-record" key={item.orderItemId}>
-                <div className="tv5-inline-item">
-                  <div className="tv5-thumb"><ProductImage src={item.imageUrl} name={item.productName} /></div>
+                <div className="commerce-inline-item">
+                  <div className="commerce-thumb"><ProductImage src={item.imageUrl} name={item.productName} /></div>
                   <div>
                     <strong>{item.productName}</strong>
                     <p className="muted small">{item.variantName} · Đơn {item.orderNumber}</p>
@@ -160,7 +160,7 @@ export default function ReviewsPage() {
           </div>
           <div className="order-section-body">
             {mine?.length ? mine.map(rev => (
-              <article className="tv5-review-card" key={rev.id}>
+              <article className="commerce-review-card" key={rev.id}>
                 <div className="payment-record">
                   <div>
                     <strong>{rev.productName} · {'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}</strong>

@@ -13,7 +13,7 @@ const definitiveErrors = new Set(['INVALID_ADJUSTMENT', 'INVALID_TRANSFER', 'INV
 export default function StockOperationsPage() {
   const { api, session } = useCommerce();
   const client = useMemo(() => inventoryApi(api), [api]);
-  const storageKey = `tv4.stock.pending.${session.user.id}`;
+  const storageKey = `commerce.inventory.stock.pending.${session.user.id}`;
   const [pending, setPending] = useState(() => {
     try { return JSON.parse(sessionStorage.getItem(storageKey)); } catch { return null; }
   });

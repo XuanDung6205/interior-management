@@ -208,7 +208,7 @@ export default function ContentAdminPage() {
       </button>
     </div>
 
-    <div className="tv5-tabs" role="tablist">
+    <div className="commerce-tabs" role="tablist">
       <button
         role="tab"
         aria-selected={tab === 'banners'}
@@ -234,7 +234,7 @@ export default function ContentAdminPage() {
             <Icon name="close" />
           </button>
         </div>
-        <form onSubmit={saveBanner} className="tv5-form-pad">
+        <form onSubmit={saveBanner} className="commerce-form-pad">
           <div className="form-grid">
             <div className="form-field">
               <label htmlFor="bn-title">Tiêu đề</label>
@@ -293,7 +293,7 @@ export default function ContentAdminPage() {
             <Icon name="close" />
           </button>
         </div>
-        <form onSubmit={saveArticle} className="tv5-form-pad">
+        <form onSubmit={saveArticle} className="commerce-form-pad">
           <div className="form-grid">
             <div className="form-field">
               <label htmlFor="art-title">Tiêu đề</label>
@@ -360,8 +360,8 @@ export default function ContentAdminPage() {
         </form>
       </div>
       {loading ? <Loading text="Đang tải dữ liệu…" /> : data?.items.length ? (
-        <div className="tv5-table-wrap">
-          <table className="tv5-table">
+        <div className="commerce-table-wrap">
+          <table className="commerce-table">
             <thead>
               <tr>
                 <th>Tiêu đề</th>
@@ -382,7 +382,7 @@ export default function ContentAdminPage() {
                     </span>
                   </td>
                   <td>{item.updatedAt ? formatDate(item.updatedAt) : '—'}</td>
-                  <td className="tv5-row-actions">
+                  <td className="commerce-row-actions">
                     <button className="text-button" disabled={busy} onClick={() => (tab === 'banners' ? openBannerEditor(item) : openArticleEditor(item))}>Sửa</button>
                     <button className="text-button destructive" disabled={busy} onClick={() => removeItem(item.id)}>Xóa</button>
                   </td>

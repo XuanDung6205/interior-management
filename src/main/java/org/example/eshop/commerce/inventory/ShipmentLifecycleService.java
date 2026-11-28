@@ -1,7 +1,7 @@
 package org.example.eshop.commerce.inventory;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.port.CurrentActorPort;
 import org.example.eshop.commerce.order.OrderCompletionPolicy;
 import org.example.eshop.commerce.order.OrderLifecycleService;
@@ -26,10 +26,10 @@ public class ShipmentLifecycleService {
     private final Clock clock;
     private final OrderCompletionPolicy completion;
     private final OrderLifecycleService orders;
-    private final Tv5Cache cache;
+    private final CommerceReadCache cache;
 
     public ShipmentLifecycleService(JdbcTemplate jdbc, CurrentActorPort actors, Clock clock,
-            OrderCompletionPolicy completion, OrderLifecycleService orders, Tv5Cache cache) {
+            OrderCompletionPolicy completion, OrderLifecycleService orders, CommerceReadCache cache) {
         this.jdbc = jdbc;
         this.actors = actors;
         this.clock = clock;
@@ -132,7 +132,7 @@ public class ShipmentLifecycleService {
             orders.transition(shipment.orderId(), "PROCESSING", "COMPLETED",
                     "Đã giao đủ hàng và hoàn tất thanh toán, lắp đặt theo yêu cầu.");
         }
-        cache.evictAfterCommit(Tv5Cache.DASHBOARD);
+        cache.evictAfterCommit(CommerceReadCache.DASHBOARD);
         return current(shipmentId, false);
     }
 

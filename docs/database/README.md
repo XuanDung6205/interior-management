@@ -21,7 +21,7 @@ Mật khẩu không được ghi trong repository, SQL hay tài liệu này. Kh�
 - `V008__commerce_operations.sql`: ba cột hạn xác nhận/retry trên orders và hai bảng `commerce_notification_outbox`, `commerce_notifications`. Runtime có47bảng; không backfill hạn tự hủy cho đơn cũ.
 - `V009__commerce_read_indexes.sql`: ba index phục vụ danh sách đơn/khoản thu đã đo bằng EXPLAIN; không đổi số bảng.
 - V010/V011/V012: snapshot thanh toán SePay, đối soát/lease/retry và ý định hoàn; không thêm bảng hay lưu khóa provider.
-- `V013__tv5_vector_and_reindex_outbox.sql`: thêm `vector_store` (`VECTOR(768)`, cosine index) và `commerce_vector_reindex_outbox`; tổng49bảng. V001/V013 đã áp dụng được giữ nguyên.
+- `V013__vector_store_and_reindex_outbox.sql`: thêm `vector_store` (`VECTOR(768)`, cosine index) và `commerce_vector_reindex_outbox`; tổng49bảng. V001/V013 đã áp dụng được giữ nguyên.
 - `V014__commerce_vector_runtime.sql`: metadata catalog/fingerprint/model, FK cascade cho catalog vector và lease/retry cho outbox; không thêm bảng.
 - `V015__catalog_management.sql`: thêm version chống mất cập nhật sản phẩm và các index truy vấn catalog; không thêm bảng, giữ nguyên ID sản phẩm/SKU và dữ liệu đơn/kho.
 - `V016__account_password_reset.sql`: thêm `password_reset_tokens`, chỉ lưu SHA-256 token, hạn dùng và trạng thái tiêu thụ; tổng **50 bảng**. Runtime cần đủ **V001–V016**, theo đúng registry.
@@ -30,9 +30,9 @@ Mật khẩu không được ghi trong repository, SQL hay tài liệu này. Kh�
 
 ## MariaDB và Redis cục bộ
 
-`docker-compose.yml` cung cấp MariaDB 12.2 và Redis 7 cho môi trường phát triển. Service `migrate` của Compose tạo database demo mặc định `furniture_shop_tv3_dev`; schema chuẩn vẫn tên `furniture_shop`. MariaDB lưu dữ liệu trong named volume; các cổng chỉ publish trên loopback. Đặt `DB_PASSWORD` trong environment hoặc file `.env` cục bộ trước khi chạy `docker compose up -d mariadb redis`; không commit file `.env`. Compose hiện có service `migrate`, `app` và profile `demo`/`test`; xem [hướng dẫn TV2](../TV2_CATALOG_HANDOFF.md) để chạy toàn bộ trong Docker. Migration cộng thêm được chạy trước app; seed là bước chủ động riêng trên DB demo cô lập.
+`docker-compose.yml` cung cấp MariaDB 12.2 và Redis 7 cho môi trường phát triển. Service `migrate` của Compose tạo database demo mặc định `furniture_shop_dev`; schema chuẩn vẫn tên `furniture_shop`. MariaDB lưu dữ liệu trong named volume; các cổng chỉ publish trên loopback. Đặt `DB_PASSWORD` trong environment hoặc file `.env` cục bộ trước khi chạy `docker compose up -d mariadb redis`; không commit file `.env`. Compose hiện có service `migrate`, `app` và profile `demo`/`test`; xem [hướng dẫn Catalog](../CATALOG_GUIDE.md) để chạy toàn bộ trong Docker. Migration cộng thêm được chạy trước app; seed là bước chủ động riêng trên DB demo cô lập.
 
-Commerce đọc Redis host/port từ `REDIS_HOST`/`REDIS_PORT` (mặc định `localhost:6379`, timeout `REDIS_TIMEOUT=1500ms`). `CommerceRedisCacheConfiguration` bật Spring Cache với `RedisCacheManager` và TTL mặc định 10 phút. `Tv5Cache` ưu tiên lưu JSON vào Redis (có invalidation theo generation key `tv5:gen:*`) và tự động chuyển sang bộ đệm RAM cục bộ trong 30 giây nếu Redis tạm ngừng kết nối.
+Commerce đọc Redis host/port từ `REDIS_HOST`/`REDIS_PORT` (mặc định `localhost:6379`, timeout `REDIS_TIMEOUT=1500ms`). `CommerceRedisCacheConfiguration` bật Spring Cache với `RedisCacheManager` và TTL mặc định 10 phút. `CommerceReadCache` ưu tiên lưu JSON vào Redis (có invalidation theo generation key `commerce:cache:gen:*`) và tự động chuyển sang bộ đệm RAM cục bộ trong 30 giây nếu Redis tạm ngừng kết nối.
 
 Để import trên một máy khác, mở **File → Load SQL file** trong HeidiSQL, chọn file V001 và chạy toàn bộ khi `furniture_shop` chưa tồn tại. Đây là script bootstrap được giữ lại; các script khởi tạo database và cập nhật ảnh công nghệ cũ đã bị xóa.
 
@@ -73,7 +73,7 @@ Script mặc định dùng client `C:\Program Files\MariaDB 12.2\bin\mariadb.exe
 
 **Hạ tầng thông báo bổ sung V008 (2):** `commerce_notification_outbox`, `commerce_notifications`. Outbox ghi cùng transaction nghiệp vụ; worker chuyển đến hộp thư web riêng của khách, có retry và chống gửi trùng. Email Resend hiện chỉ dùng cho luồng đặt lại mật khẩu, chưa gửi email thông báo đơn hàng.
 
-**Hạ tầng vector bổ sung V013 (2):** `vector_store`, `commerce_vector_reindex_outbox`. Chỉ index dữ liệu catalog công khai. `VECTOR_ENABLED=false` mặc định; khi tắt hoặc lỗi provider, chat/catalog tiếp tục dùng SQL. Key Gemini chỉ truyền bằng environment; không lưu trong schema. Xem [bàn giao/demo](../TV3_BAN_GIAO_VA_DEMO.md) và [backup/restore](../TV3_BACKUP_RESTORE.md).
+**Hạ tầng vector bổ sung V013 (2):** `vector_store`, `commerce_vector_reindex_outbox`. Chỉ index dữ liệu catalog công khai. `VECTOR_ENABLED=false` mặc định; khi tắt hoặc lỗi provider, chat/catalog tiếp tục dùng SQL. Key Gemini chỉ truyền bằng environment; không lưu trong schema. Xem [bàn giao/demo](../OPERATIONS_AND_DEMO.md) và [backup/restore](../BACKUP_RESTORE.md).
 
 **Đặt lại mật khẩu V015 (1):** `password_reset_tokens` lưu hash token, hạn dùng và thời điểm đã dùng; token gốc chỉ tồn tại trong email liên kết và request đặt mật khẩu.
 
@@ -123,11 +123,11 @@ Cấu hình kết nối đã chuyển sang `furniture_shop`, có thể ghi đè 
 
 Runtime `org.example.eshop.commerce.CommerceApplication` hiện có giỏ/coupon/checkout/đơn, thu và hoàn thủ công, kho/giao hàng, lắp đặt/đổi trả, hết hạn COD và hộp thư web. Maven mặc định chạy runtime này, chỉ scan commerce và validate các Entity của nó. Adapter đọc users/roles/SKU/tồn từ bảng thật. SePay Test mode có HMAC Webhook, đối soát API và thực thi hoàn Sandbox; Production chưa triển khai; code legacy vẫn giữ riêng ngoài commerce.
 
-Hướng frontend là **React**, backend **Spring Boot REST API**. Source vẫn chứa Thymeleaf/MVC legacy ngoài runtime commerce. Xem `docs/TV3_HUONG_DAN_CHAY_VA_DEMO.md` để chạy phần TV3 và database demo cô lập. Không cần đổi schema chỉ vì đổi frontend.
+Hướng frontend là **React**, backend **Spring Boot REST API**. Source vẫn chứa Thymeleaf/MVC legacy ngoài runtime commerce. Xem `docs/DEVELOPMENT_GUIDE.md` để chạy phần Đơn hàng & Thanh toán và database demo cô lập. Không cần đổi schema chỉ vì đổi frontend.
 
-V001 chỉ seed ADMIN, STAFF, CUSTOMER và kho MAIN. Chưa nhập dữ liệu từ `eshop`. Script demo riêng `scripts/tv3_database.py` tạo tài khoản và catalog trong DB cô lập; seed lại không reset tồn hiện có. Các lần verification rollback dữ liệu nghiệp vụ. Xem [bàn giao và demo](../TV3_BAN_GIAO_VA_DEMO.md) cho cấu hình và bằng chứng kiểm thử mới nhất.
+V001 chỉ seed ADMIN, STAFF, CUSTOMER và kho MAIN. Chưa nhập dữ liệu từ `eshop`. Script demo riêng `scripts/db_manage.py` tạo tài khoản và catalog trong DB cô lập; seed lại không reset tồn hiện có. Các lần verification rollback dữ liệu nghiệp vụ. Xem [bàn giao và demo](../OPERATIONS_AND_DEMO.md) cho cấu hình và bằng chứng kiểm thử mới nhất.
 
-Bảng vector được quản lý bằng migration đã phiên bản hóa, không dùng Spring AI tự tạo schema: V013 tạo `vector_store` native `VECTOR(768)` và `commerce_vector_reindex_outbox`; V014 thêm metadata catalog cùng lease/retry. Helper kiểm tra đúng50bảng, dimension768 và các cột V014. Runtime commerce mặc định tắt vector; [setup vector](../TV3_VECTOR_SETUP.md) hướng dẫn bật có chủ đích, private-config helper và giới hạn kiểm chứng provider. Query embedding chỉ dùng tạm thời; index bền vững chỉ chứa catalog công khai.
+Bảng vector được quản lý bằng migration đã phiên bản hóa, không dùng Spring AI tự tạo schema: V013 tạo `vector_store` native `VECTOR(768)` và `commerce_vector_reindex_outbox`; V014 thêm metadata catalog cùng lease/retry. Helper kiểm tra đúng50bảng, dimension768 và các cột V014. Runtime commerce mặc định tắt vector; [setup vector](../VECTOR_SETUP.md) hướng dẫn bật có chủ đích, private-config helper và giới hạn kiểm chứng provider. Query embedding chỉ dùng tạm thời; index bền vững chỉ chứa catalog công khai.
 
 V001 là bootstrap ban đầu, chưa cấu hình Flyway/Liquibase trong project. Các thay đổi sau lần cài đầu phải dùng script phiên bản mới; không chạy lại V001, không dùng `ddl-auto=update` để thay migration có kiểm soát.
 
@@ -141,7 +141,7 @@ V001 là bootstrap ban đầu, chưa cấu hình Flyway/Liquibase trong project.
 
 ### V010 — SePay
 
-`V010__sepay_payment_snapshots.sql` thêm 5 cột snapshot nullable và unique index cho mã DH trong `payments`, giữ nguyên 47 bảng tại thời điểm V010 và các khoản COD/chuyển khoản cũ. Không lưu token/secret. Script TV3 create/migrate hiện áp dụng registry V001–V015 cho DB demo/test. Sao lưu DB đang dùng trước khi áp dụng migration.
+`V010__sepay_payment_snapshots.sql` thêm 5 cột snapshot nullable và unique index cho mã DH trong `payments`, giữ nguyên 47 bảng tại thời điểm V010 và các khoản COD/chuyển khoản cũ. Không lưu token/secret. Script Đơn hàng & Thanh toán create/migrate hiện áp dụng registry V001–V015 cho DB demo/test. Sao lưu DB đang dùng trước khi áp dụng migration.
 
 ### V011 — đối soát, hết hạn và duyệt sự kiện
 
@@ -149,4 +149,4 @@ V001 là bootstrap ban đầu, chưa cấu hình Flyway/Liquibase trong project.
 
 ### V012 — ý định hoàn Sandbox
 
-[V012__sepay_refund_execution.sql](V012__sepay_refund_execution.sql) thêm trạng thái thực thi, unique idempotency key/refund ID, snapshot giao dịch gốc, staff gửi, lease/retry/kết quả trên `refunds`. Lưu intent trước HTTP; UNKNOWN giữ ngân sách và khóa đường thủ công. Chỉ poll/retry intent đã được staff duyệt gửi. Tổng bảng vẫn47; không có khóa SePay trong DB. Xem [hướng dẫn](../TV3_SEPAY_SANDBOX.md) và [thuộc tính TV3](../TV3_BANG_VA_THUOC_TINH.md).
+[V012__sepay_refund_execution.sql](V012__sepay_refund_execution.sql) thêm trạng thái thực thi, unique idempotency key/refund ID, snapshot giao dịch gốc, staff gửi, lease/retry/kết quả trên `refunds`. Lưu intent trước HTTP; UNKNOWN giữ ngân sách và khóa đường thủ công. Chỉ poll/retry intent đã được staff duyệt gửi. Tổng bảng vẫn47; không có khóa SePay trong DB. Xem [hướng dẫn](../SEPAY_SANDBOX.md) và [thuộc tính Đơn hàng & Thanh toán](../COMMERCE_SCHEMA_TABLES.md).

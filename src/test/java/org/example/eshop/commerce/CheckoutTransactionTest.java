@@ -24,10 +24,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @org.springframework.test.context.TestPropertySource(properties="commerce.jobs.enabled=false")
 @SpringBootTest(classes=CommerceApplication.class)
 @ActiveProfiles("commerce")
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL",matches=".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 class CheckoutTransactionTest {
     @DynamicPropertySource static void properties(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url",()->System.getenv("TV3_TEST_DB_URL"));
+        r.add("spring.datasource.url",()->System.getenv("COMMERCE_TEST_DB_URL"));
         r.add("spring.datasource.password",()->System.getenv("DB_PASSWORD"));
         r.add("spring.datasource.username",()->System.getenv().getOrDefault("DB_USERNAME","root"));
     }
@@ -166,8 +166,8 @@ class CheckoutTransactionTest {
     @Test void failedSnapshotInsertRollsBackOrderCouponPaymentAndInventory() throws Exception {
         var r=ready(alice);db.update("INSERT INTO coupons(code,discount_type,discount_value,starts_at,ends_at) VALUES('ROLLBACK','FIXED',10,'2020-01-01','2099-01-01')");r.put("couponCode","ROLLBACK");r.put("quoteFingerprint",quote(r,alice,200).get("quoteFingerprint").asText());
         // Guarded disposable DB only: fail AFTER real reserve writes to verify the outer transaction.
-        db.execute("CREATE TRIGGER tv3_test_fail_address BEFORE INSERT ON order_addresses FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced snapshot failure'");
-        try {assertThrows(Exception.class,()->place(r,alice,"rollback-order-key",201));}finally{db.execute("DROP TRIGGER tv3_test_fail_address");}
+        db.execute("CREATE TRIGGER commerce_test_fail_address BEFORE INSERT ON order_addresses FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced snapshot failure'");
+        try {assertThrows(Exception.class,()->place(r,alice,"rollback-order-key",201));}finally{db.execute("DROP TRIGGER commerce_test_fail_address");}
         for(String table:List.of("orders","order_items","order_addresses","order_status_history","coupon_redemptions","payments","inventory_reservations"))assertEquals(0,count(table),table);
         assertEquals(0,db.queryForObject("SELECT SUM(reserved_quantity) FROM inventory_balances",Integer.class));assertEquals("ACTIVE",db.queryForObject("SELECT status FROM carts WHERE id=?",String.class,r.get("cartId")));
     }

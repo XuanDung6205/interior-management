@@ -113,8 +113,8 @@ export default function UserAdminPage() {
         </form>
       </div>
       {loading ? <Loading text="Đang tải tài khoản…" /> : accounts?.items.length ? (
-        <div className="tv5-table-wrap">
-          <table className="tv5-table user-admin-table">
+        <div className="commerce-table-wrap">
+          <table className="commerce-table user-admin-table">
             <thead><tr><th>Tài khoản</th><th>Email / Số điện thoại</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody>{accounts.items.map(account => {
               const isSelf = account.id === session.user?.id;

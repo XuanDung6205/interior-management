@@ -1,60 +1,59 @@
-# Nếp Nhà — web bán nội thất
+# Nếp Nhà — Hệ thống bán lẻ nội thất
 
-Runtime commerce dùng **Spring Boot REST API + React + MariaDB**, main class `org.example.eshop.commerce.CommerceApplication`. Code MVC/AI legacy được giữ riêng, không nạp vào commerce. Schema runtime cần đủ migration V001–V015 với 49 bảng InnoDB (danh sách trong `scripts/tv3_schema.py`); không dùng `ddl-auto=update` để thay migration.
+Ứng dụng thương mại điện tử nội thất xây dựng bằng **Spring Boot REST API + React (Vite) + MariaDB 12.2 + Redis 7**, main class `org.example.eshop.commerce.CommerceApplication`. Schema runtime gồm **50 bảng InnoDB** (migration `V001`–`V016`, đăng ký tại [schema_registry.py](scripts/schema_registry.py)).
 
-## Chạy và bàn giao
+## Khởi chạy nhanh (1 lệnh, dữ liệu giống nhau giữa mọi thành viên)
 
-- **[Thành viên 2: catalog và Docker](docs/TV2_CATALOG_HANDOFF.md)** — quản trị sản phẩm/SKU/phân loại, bộ lọc, gallery, demo và hợp đồng bàn giao cho TV3–TV5.
-- [SQL đồng bộ cho cả nhóm: 50 sản phẩm / 150 SKU](docs/database/demo/README.md) — có file full DB mới và file data cho DB đã có.
-- [Hợp đồng API catalog](docs/api/TV2_CATALOG_API.md), [bằng chứng kiểm thử TV2](docs/TV2_VERIFICATION.md).
+Yêu cầu: **Docker Desktop** (để chạy MariaDB 12.2 & Redis 7), **JDK 17+**, **Node 22+/24+**.
 
-- [Build/chạy demo bằng một JAR](docs/TV3_RELEASE.md): React và API cùng origin, không cần mở Vite/Docker khi chạy gói.
-- [Hướng dẫn phát triển và demo](docs/TV3_HUONG_DAN_CHAY_VA_DEMO.md): chạy backend/frontend riêng.
-- [Bàn giao nghiệp vụ TV3–TV4](docs/TV3_BAN_GIAO_VA_DEMO.md): phân quyền, dữ liệu demo, giao/lắp/trả/hoàn thủ công, thông báo và COD24giờ.
-- [In phiếu đơn và xuất CSV](docs/TV3_IN_DON_VA_XUAT_CSV.md): in/Lưu PDF theo quyền và tải tất cả đơn theo bộ lọc ngày/trạng thái/từ khóa.
-- [Backup/restore MariaDB](docs/TV3_BACKUP_RESTORE.md): snapshot riêng tư, checksum, phục hồi vào DB test mới và đối chiếu đúng 49 bảng (bản lịch sử trước V013 là 47 bảng).
-- [GitHub CI](docs/TV3_CI.md): integration MariaDB, test React, gói JAR, recovery và Chrome cùng origin; trạng thái hosted execution phải đọc cùng bằng chứng thực tế.
-- [Schema và migration](docs/database/README.md), [OpenAPI](docs/api/tv3-commerce.yaml).
-- [Nạp 50 sản phẩm và ảnh demo](docs/demo-catalog.md) vào database đã chọn.
+1. Tạo file `.env` từ mẫu (chỉ cần làm 1 lần trên mỗi máy):
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+   Mở `.env` và điền `DB_PASSWORD` cùng `DEMO_PASSWORD` (tối thiểu 10 ký tự). Không commit file `.env`.
 
-## Gói demo
+2. Chạy toàn bộ **Database + Redis + Migration + Seed dữ liệu chuẩn + Frontend + Backend** bằng 1 lệnh:
+   - **Windows (PowerShell):**
+     ```powershell
+     .\scripts\dev.ps1
+     ```
+   - **macOS / Linux:**
+     ```bash
+     ./scripts/dev.sh
+     ```
 
-Từ root repo, khi có JDK17+, Node theo `frontend/package.json` và Python3.11+:
+Sau khi khởi chạy:
+- **Frontend (Vite):** `http://127.0.0.1:5173`
+- **Backend API:** `http://127.0.0.1:8080`
+- **Dữ liệu sẵn có (đồng nhất giữa mọi máy):** 50 sản phẩm / 150 SKU, ảnh nội thất, tồn kho ban đầu tại kho `MAIN`, banner trang chủ & gallery, 3 bài viết mẫu, 2 mã giảm giá (`NEPNHA10`, `CHAOBAN500K`), địa chỉ mẫu và 3 tài khoản dùng mật khẩu `DEMO_PASSWORD`:
+  - `admin` (`ADMIN`)
+  - `staff` (`STAFF`)
+  - `customer` (`CUSTOMER`)
 
+Muốn đưa dữ liệu về trạng thái ban đầu sạch giống nhau trên tất cả máy (ví dụ trước khi demo):
 ```powershell
-python scripts/tv3_release.py build
+.\scripts\dev.ps1 -ResetDb
 ```
 
-Sau khi đã chuẩn bị DB demo V001–V015 và cấp `DB_PASSWORD` qua môi trường:
+### Chạy 100% trong Docker (không cần cài Java/Node)
+
+```bash
+docker compose up -d --build
+```
+Mở `http://127.0.0.1:8080`. Container `db-init` tự động áp dụng `V001`–`V016` và nạp bộ dữ liệu mẫu trước khi khởi động `app`.
+
+## Gói chạy độc lập (1 file JAR)
 
 ```powershell
-python scripts/tv3_release.py run --database furniture_shop_tv3_dev --port 8080
+python scripts/release.py build
+python scripts/release.py run --database furniture_shop_dev --port 8080
 ```
 
-Mở `http://127.0.0.1:8080`. Startup không tự tạo schema/tài khoản; xem hướng dẫn release trước khi dùng DB mới. `.env.example` chỉ là mẫu tên biến, Spring không tự nạp file này. Không commit mật khẩu, backup hoặc khóa provider; `target/` và `backups/` được Git bỏ qua.
+## Tài liệu kỹ thuật
 
-Thanh toán hỗ trợ COD, chuyển khoản có nhân viên đối soát chứng từ và **SePay Test mode** (mục dưới); nhóm đã chốt SePay thay VNPAY từ 25/11/2026. Hoàn tiền thủ công hoặc qua SePay Sandbox, không vượt số đã thu. Thông báo hiện giao vào hộp thư web (`/notifications`), chưa gửi email/SMS.
-
-`docker-compose.yml` chạy ứng dụng, MariaDB, Redis và migration trong Docker; xem hướng dẫn TV2 để đặt biến môi trường và seed demo. Catalog dùng Redis JSON TTL 60 giây cho dữ liệu hiển thị; tồn khả dụng luôn đọc live. Checkout lấy giá, tồn, coupon và quyền trực tiếp từ MariaDB. Không cache quyết định thu/hoàn tiền.
-
-## SePay Test mode (TV3)
-
-Luồng QR + Webhook HMAC-SHA256 và đối soát API v2: [Hướng dẫn chạy Sandbox](docs/TV3_SEPAY_SANDBOX.md), [hợp đồng API](docs/api/TV3_SEPAY_SANDBOX_CONTRACT.md). Cấu hình mặc định tắt; khóa nằm ngoài Git trong `.env.sepay.local`.
-
-## hướng dẫn chạy
-
-Khởi động database
-    $env:DB_PASSWORD = Read-Host 'Nhập mật khẩu MariaDB'
-    docker compose up -d mariadb redis
-    docker compose ps
-
-Khởi động backend
-    $env:DB_URL = 'jdbc:mariadb://localhost:3306/furniture_shop'
-    $env:DB_USERNAME = 'root'
-    $env:DB_PASSWORD = Read-Host 'Nhập mật khẩu MariaDB'
-    .\mvnw.cmd spring-boot:run
-
-Khởi động frontend
-    cd frontend
-    npm ci
-    npm run dev
+- **Phân công nhóm:** [PHAN_CONG_NHOM_5_THANH_VIEN.md](docs/PHAN_CONG_NHOM_5_THANH_VIEN.md)
+- **Schema & Database:** [docs/database/README.md](docs/database/README.md) · [SQL demo gộp 1 file](docs/database/demo/README.md)
+- **Catalog & API:** [CATALOG_GUIDE.md](docs/CATALOG_GUIDE.md) · [CATALOG_API.md](docs/api/CATALOG_API.md) · [OpenAPI](docs/api/commerce-openapi.yaml)
+- **Đơn hàng, Thanh toán & Vận hành:** [OPERATIONS_AND_DEMO.md](docs/OPERATIONS_AND_DEMO.md) · [SEPAY_SANDBOX.md](docs/SEPAY_SANDBOX.md) · [ORDER_PRINT_AND_CSV.md](docs/ORDER_PRINT_AND_CSV.md)
+- **Cache, AI & Hiệu năng:** [CACHE_AND_PERFORMANCE.md](docs/CACHE_AND_PERFORMANCE.md) · [VECTOR_SETUP.md](docs/VECTOR_SETUP.md)
+- **Backup, Release & CI:** [BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) · [RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md) · [CI_PIPELINE.md](docs/CI_PIPELINE.md)

@@ -1,7 +1,7 @@
 package org.example.eshop.commerce.catalog;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.port.CurrentActorPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
@@ -17,11 +17,11 @@ public class CatalogAdminService {
     private static final Set<String> KINDS=Set.of("categories","rooms","brands","materials","collections");
     private final JdbcTemplate jdbc;
     private final CatalogCache cache;
-    private final Tv5Cache tv5;
+    private final CommerceReadCache readCache;
     private final CurrentActorPort actor;
     private final ObjectMapper mapper;
-    public CatalogAdminService(JdbcTemplate jdbc,CatalogCache cache,Tv5Cache tv5,CurrentActorPort actor,ObjectMapper mapper) {
-        this.jdbc=jdbc; this.cache=cache; this.tv5=tv5; this.actor=actor; this.mapper=mapper;
+    public CatalogAdminService(JdbcTemplate jdbc,CatalogCache cache,CommerceReadCache readCache,CurrentActorPort actor,ObjectMapper mapper) {
+        this.jdbc=jdbc; this.cache=cache; this.readCache=readCache; this.actor=actor; this.mapper=mapper;
     }
     public Map<String,Object> options() {
         var result=new LinkedHashMap<String,Object>();
@@ -180,9 +180,9 @@ public class CatalogAdminService {
         jdbc.update("DELETE FROM product_specifications WHERE product_id=?",id);
         for(var spec:p.specifications()) jdbc.update("INSERT INTO product_specifications(product_id,name,value,unit,sort_order) VALUES(?,?,?,?,?)",id,spec.name().trim(),spec.value(),spec.unit(),spec.sortOrder());
         audit(id,"products","CATALOG_PRODUCT_SAVE");
-        // Durable catalog-change event in the same transaction; the existing TV5 worker computes fingerprints.
+        // Durable catalog-change event in the same transaction; the vector reindex worker computes fingerprints.
         jdbc.update("INSERT INTO commerce_vector_reindex_outbox(product_id,action,state,next_attempt_at,requested_by) VALUES(?,'UPSERT','PENDING',UTC_TIMESTAMP(6),?)",id,actor.currentActor().userId());
         changed(); return product(id);
     }
-    private void changed() { cache.evictAfterCommit(); tv5.evictAfterCommit(Tv5Cache.RECOMMENDATIONS); }
+    private void changed() { cache.evictAfterCommit(); readCache.evictAfterCommit(CommerceReadCache.RECOMMENDATIONS); }
 }

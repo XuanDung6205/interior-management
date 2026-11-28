@@ -1,6 +1,6 @@
 package org.example.eshop.commerce.ai;
 
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.common.CommerceException;
 import org.example.eshop.commerce.content.ContentValidation;
 import org.example.eshop.commerce.port.CurrentActorPort;
@@ -76,13 +76,13 @@ public class FurnitureRecommendationService {
     private final JdbcTemplate jdbc;
     private final CurrentActorPort actors;
     private final Clock clock;
-    private final Tv5Cache cache;
+    private final CommerceReadCache cache;
     private CatalogVectorSearch vectorSearch;
 
     @Autowired
     public void setCatalogVectorSearch(CatalogVectorSearch vectorSearch) { this.vectorSearch = vectorSearch; }
 
-    public FurnitureRecommendationService(JdbcTemplate jdbc, CurrentActorPort actors, Clock clock, Tv5Cache cache) {
+    public FurnitureRecommendationService(JdbcTemplate jdbc, CurrentActorPort actors, Clock clock, CommerceReadCache cache) {
         this.jdbc = jdbc;
         this.actors = actors;
         this.clock = clock;
@@ -120,7 +120,7 @@ public class FurnitureRecommendationService {
         String safeSession = ContentValidation.trimToNull(sessionId);
         String scope = userId != null ? "u:" + userId : (safeSession != null ? "s:" + safeSession : "anon");
         String cacheKey = (productId == null ? "none" : productId) + ":" + limit + ":" + scope;
-        return cache.getOrLoad(Tv5Cache.RECOMMENDATIONS, cacheKey, REC_CACHE_TTL,
+        return cache.getOrLoad(CommerceReadCache.RECOMMENDATIONS, cacheKey, REC_CACHE_TTL,
                 RecommendationResponse.class, () -> computeRecommendations(productId, safeSession, limit));
     }
 

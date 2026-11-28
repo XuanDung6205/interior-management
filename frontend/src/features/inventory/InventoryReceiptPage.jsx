@@ -9,7 +9,7 @@ const emptyForm = () => ({ warehouseId: '', variantId: '', quantity: '', referen
 export default function InventoryReceiptPage() {
   const { api, session } = useCommerce();
   const client = useMemo(() => inventoryApi(api), [api]);
-  const storageKey = `tv4.receipt.pending.${session.user.id}`;
+  const storageKey = `commerce.inventory.receipt.pending.${session.user.id}`;
   const [pending, setPending] = useState(() => {
     try { return JSON.parse(sessionStorage.getItem(storageKey)); } catch { return null; }
   });

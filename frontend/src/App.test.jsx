@@ -111,7 +111,7 @@ it('loads Home gallery images from the content API with accessible descriptions'
   expect(calls.some(call => call.url === '/api/commerce/home/gallery')).toBe(true);
 });
 
-it('preserves TV5 content and customer links in the redesigned header', async () => {
+it('preserves editorial content and customer links in the redesigned header', async () => {
   const { user } = mount('/cart', {}, staff);
   expect(await screen.findByRole('link', { name: 'Bài viết', exact: true })).toHaveAttribute('href', '/articles');
   await user.click(screen.getByRole('button', { name: 'Tài khoản', exact: true }));
@@ -360,7 +360,7 @@ it('shows duplicate email on the registration form without losing entered detail
 it('reports wrong credentials on the login page without claiming the session expired', async () => {
   const { user, calls } = mount('/login', { 'POST /api/session/login': { status: 401, body: { code: 'INVALID_CREDENTIALS', message: 'Invalid username or password.', fieldErrors: {} } } });
   await screen.findByLabelText('Tên đăng nhập');
-  await user.type(screen.getByLabelText('Tên đăng nhập'), 'tv3.customer');
+  await user.type(screen.getByLabelText('Tên đăng nhập'), 'customer');
   await user.type(screen.getByLabelText('Mật khẩu', { exact: true }), 'wrong-password');
   await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
   const alert = await screen.findByRole('alert');

@@ -32,10 +32,10 @@ it('retries an uncertain dispatch with the exact order, body and key', async () 
   await user.type(screen.getByLabelText('Mã vận đơn'), 'VAN-001');
   await user.click(screen.getByRole('button', { name: 'Xác nhận xuất kho' }));
   await screen.findByText('Mất kết nối khi xuất kho');
-  expect(sessionStorage.getItem('tv4.dispatch.pending.7')).toContain('dispatch-request-001');
+  expect(sessionStorage.getItem('commerce.inventory.dispatch.pending.7')).toContain('dispatch-request-001');
   await user.click(screen.getByRole('button', { name: 'Kiểm tra và gửi lại' }));
   await screen.findByText(/Phiếu xuất đã được ghi nhận trước đó/);
   expect(calls).toHaveLength(2);
   expect(calls[0]).toEqual(calls[1]);
-  await waitFor(() => expect(sessionStorage.getItem('tv4.dispatch.pending.7')).toBeNull());
+  await waitFor(() => expect(sessionStorage.getItem('commerce.inventory.dispatch.pending.7')).toBeNull());
 });

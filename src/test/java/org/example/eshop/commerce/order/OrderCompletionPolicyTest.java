@@ -29,13 +29,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.*;
 
 @SpringJUnitConfig(OrderCompletionPolicyTest.Config.class)
-@EnabledIfEnvironmentVariable(named="TV3_TEST_DB_URL",matches=".*furniture_shop_test_tv3_policy_.*")
+@EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_ord_policy_.*")
 class OrderCompletionPolicyTest {
     static final long USER=920001,ORDER=920001,LINE=920001,VARIANT=920001,WAREHOUSE=920001,SHIPMENT=920001,PAYMENT=920001;
     @TestConfiguration @EnableTransactionManagement @Import(OrderCompletionPolicy.class)
     static class Config {
         @Bean CountingDataSource dataSource() {
-            return new CountingDataSource(new DriverManagerDataSource(System.getenv("TV3_TEST_DB_URL"),System.getenv().getOrDefault("DB_USERNAME","root"),System.getenv("DB_PASSWORD")));
+            return new CountingDataSource(new DriverManagerDataSource(System.getenv("COMMERCE_TEST_DB_URL"),System.getenv().getOrDefault("DB_USERNAME","root"),System.getenv("DB_PASSWORD")));
         }
         @Bean JdbcTemplate jdbc(CountingDataSource source) {return new JdbcTemplate(source);}
         @Bean PlatformTransactionManager transactionManager(CountingDataSource source) {return new DataSourceTransactionManager(source);}
@@ -47,22 +47,22 @@ class OrderCompletionPolicyTest {
     TransactionTemplate tx;
 
     @BeforeEach void seedCompleteOrder() {
-        assertThat(jdbc.queryForObject("SELECT DATABASE()",String.class)).startsWith("furniture_shop_test_tv3_policy_");
+        assertThat(jdbc.queryForObject("SELECT DATABASE()",String.class)).startsWith("furniture_shop_test_ord_policy_");
         tx=new TransactionTemplate(transactions);cleanup();
         tx.executeWithoutResult(status -> {
-            jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(920001,'tv3-policy','policy@example.invalid','not-a-login-hash','Policy Customer')");
-            jdbc.update("INSERT INTO categories(id,name,slug) VALUES(920001,'Policy Sofa','tv3-policy-sofa')");
-            jdbc.update("INSERT INTO products(id,category_id,name,slug,status,assembly_required) VALUES(920001,920001,'Policy Sofa','tv3-policy-sofa','ACTIVE',1)");
-            jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price) VALUES(920001,920001,'TV3-POLICY-SKU','oak','Oak',100)");
-            jdbc.update("INSERT INTO warehouses(id,code,name) VALUES(920001,'TV3-POLICY','Policy Warehouse')");
+            jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(920001,'ord-policy','policy@example.invalid','not-a-login-hash','Policy Customer')");
+            jdbc.update("INSERT INTO categories(id,name,slug) VALUES(920001,'Policy Sofa','ord-policy-sofa')");
+            jdbc.update("INSERT INTO products(id,category_id,name,slug,status,assembly_required) VALUES(920001,920001,'Policy Sofa','ord-policy-sofa','ACTIVE',1)");
+            jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price) VALUES(920001,920001,'ORD-POLICY-SKU','oak','Oak',100)");
+            jdbc.update("INSERT INTO warehouses(id,code,name) VALUES(920001,'ORD-POLICY','Policy Warehouse')");
             jdbc.update("INSERT INTO inventory_balances(warehouse_id,variant_id,on_hand_quantity) VALUES(920001,920001,98)");
-            jdbc.update("INSERT INTO orders(id,order_number,user_id,idempotency_key,status,subtotal,grand_total,assembly_requested) VALUES(920001,'TV3-POLICY-ORDER',920001,'tv3-policy-key','PROCESSING',200,200,0)");
-            jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price,assembly_required) VALUES(920001,920001,920001,920001,'Policy Sofa','Oak','TV3-POLICY-SKU',2,100,1)");
-            jdbc.update("INSERT INTO payments(id,order_id,method,provider,idempotency_key,amount,status,paid_at) VALUES(920001,920001,'COD','COD','tv3-policy-payment',200,'SUCCEEDED',UTC_TIMESTAMP(6))");
+            jdbc.update("INSERT INTO orders(id,order_number,user_id,idempotency_key,status,subtotal,grand_total,assembly_requested) VALUES(920001,'ORD-POLICY-ORDER',920001,'ord-policy-key','PROCESSING',200,200,0)");
+            jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price,assembly_required) VALUES(920001,920001,920001,920001,'Policy Sofa','Oak','ORD-POLICY-SKU',2,100,1)");
+            jdbc.update("INSERT INTO payments(id,order_id,method,provider,idempotency_key,amount,status,paid_at) VALUES(920001,920001,'COD','COD','ord-policy-payment',200,'SUCCEEDED',UTC_TIMESTAMP(6))");
             jdbc.update("INSERT INTO shipments(id,order_id,warehouse_id,status,shipped_at,delivered_at) VALUES(920001,920001,920001,'DELIVERED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
             jdbc.update("INSERT INTO shipment_items(shipment_id,order_id,order_item_id,quantity) VALUES(920001,920001,920001,2)");
             jdbc.update("INSERT INTO inventory_reservations(order_item_id,warehouse_id,variant_id,quantity,fulfilled_quantity) VALUES(920001,920001,920001,2,2)");
-            jdbc.update("INSERT INTO inventory_movements(warehouse_id,variant_id,order_item_id,movement_type,quantity_delta,idempotency_key) VALUES(920001,920001,920001,'SHIPMENT',-2,'tv3-policy-movement')");
+            jdbc.update("INSERT INTO inventory_movements(warehouse_id,variant_id,order_item_id,movement_type,quantity_delta,idempotency_key) VALUES(920001,920001,920001,'SHIPMENT',-2,'ord-policy-movement')");
         });
     }
     @AfterEach void cleanup() {
@@ -95,20 +95,20 @@ class OrderCompletionPolicyTest {
     @Test void onlySucceededPaymentsCoverTheOrder() {
         jdbc.update("UPDATE payments SET amount=199.99 WHERE id=920001");
         for(String state:List.of("PENDING","FAILED","CANCELLED","EXPIRED")) {
-            jdbc.update("INSERT INTO payments(order_id,method,provider,idempotency_key,amount,status) VALUES(920001,'COD','COD',?,100,?)","tv3-policy-"+state,state);
+            jdbc.update("INSERT INTO payments(order_id,method,provider,idempotency_key,amount,status) VALUES(920001,'COD','COD',?,100,?)","ord-policy-"+state,state);
         }
         blocked("Thanh toán");
         jdbc.update("UPDATE payments SET amount=200 WHERE id=920001");eligible();
     }
     @Test void pendingAndSucceededRefundsReduceNetCollectionsWithoutJoinMultiplication() {
         jdbc.update("UPDATE payments SET amount=100 WHERE id=920001");
-        jdbc.update("INSERT INTO payments(id,order_id,method,provider,idempotency_key,amount,status) VALUES(920002,920001,'COD','COD','tv3-policy-payment-2',100,'SUCCEEDED')");
+        jdbc.update("INSERT INTO payments(id,order_id,method,provider,idempotency_key,amount,status) VALUES(920002,920001,'COD','COD','ord-policy-payment-2',100,'SUCCEEDED')");
         jdbc.update("UPDATE orders SET discount_amount=2,grand_total=198 WHERE id=920001");
-        jdbc.update("INSERT INTO refunds(order_id,payment_id,idempotency_key,amount,status,reason) VALUES(920001,920001,'tv3-policy-refund-1',1,'PENDING','Policy refund'),(920001,920002,'tv3-policy-refund-2',1,'SUCCEEDED','Policy refund')");
+        jdbc.update("INSERT INTO refunds(order_id,payment_id,idempotency_key,amount,status,reason) VALUES(920001,920001,'ord-policy-refund-1',1,'PENDING','Policy refund'),(920001,920002,'ord-policy-refund-2',1,'SUCCEEDED','Policy refund')");
         eligible();
-        jdbc.update("UPDATE refunds SET amount=1.01 WHERE idempotency_key='tv3-policy-refund-1'");blocked("Thanh toán");
-        jdbc.update("UPDATE refunds SET status='FAILED' WHERE idempotency_key='tv3-policy-refund-1'");eligible();
-        jdbc.update("UPDATE refunds SET status='CANCELLED' WHERE idempotency_key='tv3-policy-refund-2'");eligible();
+        jdbc.update("UPDATE refunds SET amount=1.01 WHERE idempotency_key='ord-policy-refund-1'");blocked("Thanh toán");
+        jdbc.update("UPDATE refunds SET status='FAILED' WHERE idempotency_key='ord-policy-refund-1'");eligible();
+        jdbc.update("UPDATE refunds SET status='CANCELLED' WHERE idempotency_key='ord-policy-refund-2'");eligible();
     }
     @Test void zeroTotalDoesNotRequirePaymentButStillRequiresFulfillment() {
         jdbc.update("DELETE FROM payments WHERE order_id=920001");
@@ -145,7 +145,7 @@ class OrderCompletionPolicyTest {
         for(int quantity:List.of(-1,-3)) {jdbc.update("UPDATE inventory_movements SET quantity_delta=? WHERE order_item_id=920001",quantity);blocked("Biến động xuất kho");}
         jdbc.update("UPDATE inventory_movements SET movement_type='RETURN',quantity_delta=2 WHERE order_item_id=920001");blocked("Biến động xuất kho");
         jdbc.update("UPDATE inventory_movements SET movement_type='SHIPMENT',quantity_delta=-1 WHERE order_item_id=920001");
-        jdbc.update("INSERT INTO inventory_movements(warehouse_id,variant_id,order_item_id,movement_type,quantity_delta,idempotency_key) VALUES(920001,920001,920001,'SHIPMENT',-1,'tv3-policy-movement-2')");eligible();
+        jdbc.update("INSERT INTO inventory_movements(warehouse_id,variant_id,order_item_id,movement_type,quantity_delta,idempotency_key) VALUES(920001,920001,920001,'SHIPMENT',-1,'ord-policy-movement-2')");eligible();
     }
     @Test void selectedFreeAssemblyRequiresAllInstallationEvidence() {
         jdbc.update("UPDATE orders SET assembly_requested=1 WHERE id=920001");blocked("lắp đặt");
@@ -170,7 +170,7 @@ class OrderCompletionPolicyTest {
     @Test void readsAreBatchedAndEachEvaluationUsesFreshEvidence() {
         dataSource.reads.set(0);eligible();int oneLineReads=dataSource.reads.get();
         jdbc.update("UPDATE payments SET status='PENDING' WHERE id=920001");blocked("Thanh toán");
-        for(int i=1;i<=20;i++)jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price) VALUES(?,920001,920001,920001,'Policy Sofa','Oak','TV3-POLICY-SKU',1,100)",LINE+i);
+        for(int i=1;i<=20;i++)jdbc.update("INSERT INTO order_items(id,order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price) VALUES(?,920001,920001,920001,'Policy Sofa','Oak','ORD-POLICY-SKU',1,100)",LINE+i);
         dataSource.reads.set(0);assertThat(policy.evaluate(ORDER).eligible()).isFalse();
         assertThat(dataSource.reads.get()).isEqualTo(oneLineReads);
         assertThat(oneLineReads).isBetween(1,8);

@@ -1,6 +1,6 @@
 package org.example.eshop.commerce.analytics;
 
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.common.CommerceException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -25,9 +25,9 @@ public class DashboardService {
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
-    private final Tv5Cache cache;
+    private final CommerceReadCache cache;
 
-    public DashboardService(JdbcTemplate jdbc, Clock clock, Tv5Cache cache) {
+    public DashboardService(JdbcTemplate jdbc, Clock clock, CommerceReadCache cache) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.cache = cache;
@@ -49,14 +49,14 @@ public class DashboardService {
             List<TopProductRow> topProducts,
             List<LowStockRow> lowStockVariants,
             Map<String, Long> funnel,
-            Tv5Cache.CacheStats cacheStats) {}
+            CommerceReadCache.CacheStats cacheStats) {}
 
     // Trả toàn bộ số liệu tổng quan trong khoảng days ngày gần nhất (cache 2 phút, thống kê cache luôn lấy mới)
     public DashboardSummary summary(int days) {
         if (days < 1 || days > 365) {
             throw CommerceException.badRequest("INVALID_RANGE", "Khoảng thống kê phải từ 1 đến 365 ngày.");
         }
-        DashboardSummary cached = cache.getOrLoad(Tv5Cache.DASHBOARD, "days:" + days, SUMMARY_CACHE_TTL,
+        DashboardSummary cached = cache.getOrLoad(CommerceReadCache.DASHBOARD, "days:" + days, SUMMARY_CACHE_TTL,
                 DashboardSummary.class, () -> loadSummary(days));
         return new DashboardSummary(
                 cached.days(), cached.fromUtc(), cached.toUtc(), cached.revenue(),
@@ -64,8 +64,8 @@ public class DashboardService {
                 cached.lowStockVariants(), cached.funnel(), cache.stats());
     }
 
-    // Xóa toàn bộ cache TV5 theo yêu cầu của nhân viên/admin (hữu ích khi kiểm thử cold vs warm cache)
-    public Tv5Cache.CacheStats clearCache() {
+    // Xóa toàn bộ cache đọc theo yêu cầu của nhân viên/admin (hữu ích khi kiểm thử cold vs warm cache)
+    public CommerceReadCache.CacheStats clearCache() {
         cache.clearAll();
         return cache.stats();
     }

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Read-only completion guidance from persisted payment and TV4 evidence.
+ * Read-only completion guidance from persisted payment and fulfillment evidence.
  * Lifecycle callers must hold the order root lock; this method joins that same
  * transaction. Every payment/fulfillment writer must acquire and recheck the root
  * before changing evidence. Detail requests may show guidance without the lock,

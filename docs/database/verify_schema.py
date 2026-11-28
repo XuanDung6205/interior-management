@@ -11,7 +11,7 @@ import re
 import subprocess
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from tv3_schema import BASE_TABLES, HISTORICAL_TABLES, LATEST_TABLES, verify_runtime_columns
+from schema_registry import BASE_TABLES, HISTORICAL_TABLES, LATEST_TABLES, verify_runtime_columns
 
 TABLES = BASE_TABLES
 

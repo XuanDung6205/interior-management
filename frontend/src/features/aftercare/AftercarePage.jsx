@@ -10,7 +10,7 @@ function persist(key, value) { try { sessionStorage.setItem(key, JSON.stringify(
 function validSummary(value) { if (!value || !Array.isArray(value.items) || !Array.isArray(value.returns) || !Array.isArray(value.shipments) || !value.orderId) throw new ApiError(200, { code: 'INVALID_RESPONSE', message: 'Chưa đọc được kết quả hậu mãi. Giữ nguyên yêu cầu đã gửi và thử lại.' }); return value; }
 
 function EvidenceForm({ name, initial, actor, resource, path, available, makeBody, valid, idempotent, api, onUpdated, children, attest }) {
-  const storage = `tv3.aftercare.${actor}.${resource}`;
+  const storage = `commerce.aftercare.${actor}.${resource}`;
   const location = useLocation(); const { id: orderId } = useParams();
   const [reviewed, setReviewed] = useState(false); const [refreshError, setRefreshError] = useState(null);
   const [pending, setPending] = useState(() => stored(storage)?.pending || null);

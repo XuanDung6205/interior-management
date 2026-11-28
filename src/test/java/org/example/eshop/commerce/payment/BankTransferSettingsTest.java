@@ -25,7 +25,7 @@ class BankTransferSettingsTest {
         assertThat(result).hasSize(8);
     }
     @Test void demoIsConspicuouslyInvalidAndAllowedOnlyInIsolatedSchemas() {
-        for(String schema:new String[]{"furniture_shop_tv3_dev","furniture_shop_test_bank_20261117"}) {
+        for(String schema:new String[]{"furniture_shop_dev","furniture_shop_test_bank_20261117"}) {
             var settings=new BankTransferSettings(database(schema),"DEMO","Supplied real bank","000123456789","Supplied real holder");
             var result=settings.forOrder("NN-DEMO-001");
             assertThat(result).containsEntry("mode","DEMO").containsEntry("configured",true).containsEntry("isDemo",true)
@@ -38,7 +38,7 @@ class BankTransferSettingsTest {
         }
     }
     @Test void demoFailsFastForProductionUnknownAndLookalikeDatabaseNames() {
-        for(String schema:new String[]{"furniture_shop","furniture_shop_test","other_furniture_shop_test_bank","furniture_shop_tv3_dev_live",null}) {
+        for(String schema:new String[]{"furniture_shop","furniture_shop_test","other_furniture_shop_test_bank","furniture_shop_dev_live",null}) {
             assertThatThrownBy(() -> new BankTransferSettings(database(schema),"DEMO","","",""))
                 .describedAs("DEMO schema %s must be refused",schema).isInstanceOf(IllegalStateException.class);
         }

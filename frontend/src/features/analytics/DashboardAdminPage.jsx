@@ -59,7 +59,7 @@ export default function DashboardAdminPage() {
     setNotice('');
     try {
       await client.clearCache();
-      setNotice('Đã xóa cache TV5 và tải lại số liệu mới từ cơ sở dữ liệu.');
+      setNotice('Đã xóa bộ nhớ đệm và tải lại số liệu mới từ cơ sở dữ liệu.');
       setRevision(v => v + 1);
     } catch (err) {
       setError(err);
@@ -76,7 +76,7 @@ export default function DashboardAdminPage() {
         <h1>Bảng điều khiển<span className="heading-dot">.</span></h1>
         <p>Doanh thu ròng tính từ khoản thu thành công trừ khoản hoàn tiền thành công, không cộng đơn chưa thu.</p>
       </div>
-      <div className="tv5-row-actions">
+      <div className="commerce-row-actions">
         {[7, 30, 90].map(range => (
           <button
             key={range}
@@ -118,8 +118,8 @@ export default function DashboardAdminPage() {
         <section className="panel order-section-body">
           <h2>Top sản phẩm bán chạy</h2>
           {data.topProducts.length ? (
-            <div className="tv5-table-wrap">
-              <table className="tv5-table">
+            <div className="commerce-table-wrap">
+              <table className="commerce-table">
                 <thead>
                   <tr><th>Sản phẩm</th><th>Số lượng bán</th><th>Giá trị hàng</th></tr>
                 </thead>
@@ -140,8 +140,8 @@ export default function DashboardAdminPage() {
         <section className="panel order-section-body">
           <h2>Cảnh báo tồn kho thấp (≤ 5 sản phẩm)</h2>
           {data.lowStockVariants.length ? (
-            <div className="tv5-table-wrap">
-              <table className="tv5-table">
+            <div className="commerce-table-wrap">
+              <table className="commerce-table">
                 <thead>
                   <tr><th>Kho</th><th>SKU</th><th>Sản phẩm</th><th>Tồn khả dụng</th></tr>
                 </thead>
@@ -175,9 +175,9 @@ export default function DashboardAdminPage() {
         {data.cacheStats && (
           <section className="panel order-section-body">
             <div className="panel-heading" style={{ padding: '0 0 14px', borderBottom: '1px solid var(--line)', marginBottom: '16px' }}>
-              <h2>Hiệu năng Cache TV5</h2>
+              <h2>Hiệu năng bộ nhớ đệm (Cache)</h2>
               <button className="button secondary" disabled={clearing} onClick={flushCache}>
-                {clearing ? 'Đang xóa cache…' : 'Xóa cache TV5'}
+                {clearing ? 'Đang xóa cache…' : 'Xóa bộ nhớ đệm'}
               </button>
             </div>
             <dl className="operations-metrics">

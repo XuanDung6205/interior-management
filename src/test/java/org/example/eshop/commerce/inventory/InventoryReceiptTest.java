@@ -1,7 +1,7 @@
 package org.example.eshop.commerce.inventory;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.integration.JdbcInventoryAdapter;
 import org.example.eshop.commerce.port.CommerceActor;
 import org.example.eshop.commerce.port.CurrentActorPort;
@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@EnabledIfEnvironmentVariable(named = "TV3_TEST_DB_URL", matches = ".*furniture_shop_test_.*")
+@EnabledIfEnvironmentVariable(named = "COMMERCE_TEST_DB_URL", matches = ".*furniture_shop_test_.*")
 @SpringJUnitConfig(InventoryReceiptTest.Config.class)
 class InventoryReceiptTest {
     private static final long STAFF = 920001;
@@ -44,10 +44,10 @@ class InventoryReceiptTest {
 
     @TestConfiguration
     @EnableTransactionManagement
-    @Import({InventoryReceiptService.class, JdbcInventoryAdapter.class, Tv5Cache.class})
+    @Import({InventoryReceiptService.class, JdbcInventoryAdapter.class, CommerceReadCache.class})
     static class Config {
         @Bean DataSource dataSource() {
-            return new DriverManagerDataSource(System.getenv("TV3_TEST_DB_URL"),
+            return new DriverManagerDataSource(System.getenv("COMMERCE_TEST_DB_URL"),
                     System.getenv().getOrDefault("DB_USERNAME", "root"), System.getenv("DB_PASSWORD"));
         }
         @Bean JdbcTemplate jdbc(DataSource dataSource) { return new JdbcTemplate(dataSource); }
@@ -73,11 +73,11 @@ class InventoryReceiptTest {
     @BeforeEach void fixture() {
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).startsWith("furniture_shop_test_");
         cleanup();
-        jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(920001,'tv4-receipt','tv4-receipt@example.invalid','not-a-login-hash','Warehouse Staff')");
-        jdbc.update("INSERT INTO categories(id,name,slug) VALUES(920001,'TV4 Test','tv4-test')");
-        jdbc.update("INSERT INTO products(id,category_id,name,slug,status) VALUES(920001,920001,'TV4 Sofa','tv4-sofa','ACTIVE')");
-        jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price,status) VALUES(920001,920001,'TV4-SOFA-TEST','default','Default',100.00,'ACTIVE')");
-        jdbc.update("INSERT INTO warehouses(id,code,name,is_active) VALUES(920001,'TV4-TEST','TV4 test warehouse',1)");
+        jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(920001,'inv-receipt','inv-receipt@example.invalid','not-a-login-hash','Warehouse Staff')");
+        jdbc.update("INSERT INTO categories(id,name,slug) VALUES(920001,'Inventory Test','inv-test')");
+        jdbc.update("INSERT INTO products(id,category_id,name,slug,status) VALUES(920001,920001,'Inventory Sofa','inv-sofa','ACTIVE')");
+        jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price,status) VALUES(920001,920001,'INV-SOFA-TEST','default','Default',100.00,'ACTIVE')");
+        jdbc.update("INSERT INTO warehouses(id,code,name,is_active) VALUES(920001,'INV-TEST','Inventory test warehouse',1)");
     }
 
     @AfterEach void cleanup() {

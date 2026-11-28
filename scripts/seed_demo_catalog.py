@@ -128,20 +128,20 @@ def target_database(argv=None):
     parser.add_argument("--allow-main-db", action="store_true",
                         help="Explicitly permit seeding the primary furniture_shop database after backing it up.")
     args = parser.parse_args(argv)
-    database = args.database or os.environ.get("DB_NAME", "furniture_shop_tv3_dev")
+    database = args.database or os.environ.get("DB_NAME", "furniture_shop_dev")
     if database == "furniture_shop":
         if args.database != "furniture_shop" or not args.allow_main_db:
             raise RuntimeError("furniture_shop requires --database furniture_shop --allow-main-db and a verified backup.")
-    elif database in ("furniture_shop_tv3_dev", "furniture_shop_test_ci_demo"):
+    elif database in ("furniture_shop_dev", "furniture_shop_test_ci_demo"):
         if args.allow_main_db:
             raise RuntimeError("--allow-main-db may only be used with furniture_shop.")
     else:
-        raise RuntimeError("Only furniture_shop, furniture_shop_tv3_dev or furniture_shop_test_ci_demo can be seeded.")
+        raise RuntimeError("Only furniture_shop, furniture_shop_dev or furniture_shop_test_ci_demo can be seeded.")
     return database
 
 
 def catalog_extensions():
-    """Cover TV2 workflows while preserving existing SKU IDs and real stock changes."""
+    """Cover Catalog workflows while preserving existing SKU IDs and real stock changes."""
     statements=[]
     for name,slug in ROOMS:
         statements.append(f"INSERT INTO categories(name,slug,sort_order) VALUES({quote('Nội thất ' + name.lower())},{quote('demo-noi-that-' + slug)},0) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id);")
@@ -186,7 +186,7 @@ def catalog_extensions():
     # External SQL changes must conflict with an already-open admin editor.
     demo_slugs=','.join(quote(f'demo-{f[1]}-{i:02d}-{j:02d}') for i,f in enumerate(FAMILIES,1) for j in range(1,len(STYLES)+1))
     statements.append(f"UPDATE products SET version=version+1 WHERE slug IN ({demo_slugs});")
-    # Reuse TV5's durable worker; no credentials or embedding call in seed SQL.
+    # Reuse Content's durable worker; no credentials or embedding call in seed SQL.
     statements.append(f"INSERT INTO commerce_vector_reindex_outbox(product_id,action,state,next_attempt_at) SELECT p.id,'UPSERT','PENDING',UTC_TIMESTAMP(6) FROM products p WHERE p.slug IN ({demo_slugs}) AND NOT EXISTS(SELECT 1 FROM commerce_vector_reindex_outbox o WHERE o.product_id=p.id AND o.state IN ('PENDING','RETRY'));")
     return statements
 

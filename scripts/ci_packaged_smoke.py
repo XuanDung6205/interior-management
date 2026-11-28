@@ -26,7 +26,7 @@ def check(fetch):
     if status != 200 or "application/json" not in kind:
         raise ValueError("Runtime API did not respond with JSON")
     runtime = json.loads(body)
-    if runtime.get("application") != "tv3-commerce" or runtime.get("isolatedData") is not True:
+    if runtime.get("application") != "nep-nha-commerce" or runtime.get("isolatedData") is not True:
         raise ValueError("Runtime must identify an isolated commerce database")
     status, kind, body = fetch("/cart")
     if status != 200 or "text/html" not in kind:

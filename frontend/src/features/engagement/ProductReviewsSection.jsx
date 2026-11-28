@@ -43,7 +43,7 @@ export default function ProductReviewsSection({ productId }) {
       {data.items.length ? (
         <div>
           {data.items.map(rev => (
-            <article className="tv5-review-card" key={rev.id}>
+            <article className="commerce-review-card" key={rev.id}>
               <div className="payment-record">
                 <div>
                   <strong>{rev.authorName}</strong> · {'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}
@@ -54,7 +54,7 @@ export default function ProductReviewsSection({ productId }) {
               <p>{rev.content}</p>
               {/* Ảnh thực tế khách đính kèm khi đánh giá */}
               {rev.images?.length > 0 && (
-                <div className="tv5-review-photos">
+                <div className="commerce-review-photos">
                   {rev.images.map(img => (
                     <img key={img.id} src={img.url} alt={img.altText || `Ảnh đánh giá ${rev.productName}`} loading="lazy" />
                   ))}

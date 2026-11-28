@@ -1,6 +1,6 @@
 package org.example.eshop.commerce.analytics;
 
-import org.example.eshop.commerce.cache.Tv5Cache;
+import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,9 +23,9 @@ public class DashboardController {
         return service.summary(days);
     }
 
-    // Xóa toàn bộ cache TV5 để làm mới số liệu ngay hoặc chuẩn bị lượt đo cold cache
+    // Xóa toàn bộ cache đọc để làm mới số liệu ngay hoặc chuẩn bị lượt đo cold cache
     @PostMapping("/cache/clear")
-    public Tv5Cache.CacheStats clearCache() {
+    public CommerceReadCache.CacheStats clearCache() {
         return service.clearCache();
     }
 }
