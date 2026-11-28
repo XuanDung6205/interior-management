@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ErrorNotice, Loading } from '../../components/ui';
+import { ErrorNotice, Icon, Loading } from '../../components/ui';
+import './dashboard.css';
 import { formatMoney } from '../../lib/format';
 import { useCommerce } from '../../lib/session';
 import { analyticsApi } from './analyticsApi';
@@ -67,7 +68,7 @@ export default function DashboardAdminPage() {
     }
   }
 
-  return <>
+  return <div className="dashboard-page">
     <div className="breadcrumb"><span>Quản trị</span><span>/</span><span>Thống kê</span></div>
     <div className="page-heading">
       <div>
@@ -95,10 +96,10 @@ export default function DashboardAdminPage() {
         <section className="panel order-section-body">
           <h2>Tổng quan tài chính ({data.days} ngày gần nhất)</h2>
           <dl className="operations-metrics">
-            <div><dt>Doanh thu ròng</dt><dd>{formatMoney(data.revenue.netRevenue)}</dd></div>
-            <div><dt>Tổng thu thành công</dt><dd>{formatMoney(data.revenue.grossCollected)}</dd></div>
-            <div><dt>Đã hoàn tiền thành công</dt><dd>{formatMoney(data.revenue.totalRefunded)}</dd></div>
-            <div><dt>Tổng đơn phát sinh</dt><dd>{data.totalOrders}</dd></div>
+            <div className="dashboard-kpi is-primary"><span className="dashboard-kpi-icon" aria-hidden="true"><Icon name="ticket" size={20} /></span><dt>Doanh thu ròng</dt><dd>{formatMoney(data.revenue.netRevenue)}</dd></div>
+            <div className="dashboard-kpi"><span className="dashboard-kpi-icon" aria-hidden="true"><Icon name="shield" size={20} /></span><dt>Tổng thu thành công</dt><dd>{formatMoney(data.revenue.grossCollected)}</dd></div>
+            <div className="dashboard-kpi"><span className="dashboard-kpi-icon" aria-hidden="true"><Icon name="returns" size={20} /></span><dt>Đã hoàn tiền thành công</dt><dd>{formatMoney(data.revenue.totalRefunded)}</dd></div>
+            <div className="dashboard-kpi"><span className="dashboard-kpi-icon" aria-hidden="true"><Icon name="orders" size={20} /></span><dt>Tổng đơn phát sinh</dt><dd>{data.totalOrders}</dd></div>
           </dl>
         </section>
 
@@ -106,7 +107,7 @@ export default function DashboardAdminPage() {
           <h2>Đơn hàng theo trạng thái</h2>
           <dl className="operations-metrics">
             {Object.entries(data.ordersByStatus).map(([key, count]) => (
-              <div key={key}>
+              <div key={key} className={`dashboard-status status-${key.toLowerCase()}`}>
                 <dt>{ORDER_STATUS_LABELS[key] || key}</dt>
                 <dd>{count}</dd>
               </div>
@@ -192,5 +193,5 @@ export default function DashboardAdminPage() {
         )}
       </div>
     )}
-  </>;
+  </div>;
 }

@@ -58,10 +58,11 @@ export default function StoreHeader({ session, isStaff, isAdmin, busy, onLogout 
     navigate(catalogHref(query));
   }
 
-  return <header className="site-header store-header" ref={headerRef}>
+  return <header className={`site-header store-header${isAdmin ? ' is-admin' : ''}`} ref={headerRef}>
     <div className="store-header-inner">
       <button type="button" className="store-icon-button store-menu-toggle" aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'} aria-expanded={mobileOpen} aria-controls="store-navigation" onClick={() => { setMobileOpen(value => !value); setOpenPanel(null); }}><Icon name={mobileOpen ? 'close' : 'menu'} size={25} /></button>
       <Link to={isAdmin ? '/admin' : '/'} className="store-brand" aria-label={isAdmin ? 'Nếp Nhà — Tổng quan quản trị' : 'Nếp Nhà — Trang chủ'} onClick={closeMenus}><BrandLogo /></Link>
+      {isAdmin && <span className="store-admin-badge"><Icon name="shield" size={15} />Khu quản trị</span>}
       <nav id="store-navigation" className={`store-navigation${mobileOpen ? ' is-open' : ''}`} aria-label="Điều hướng chính" onClick={event => { if (event.target.closest('a')) closeMenus(); }}>
         {!isAdmin && <>
           <NavLink to="/" end>Trang chủ</NavLink>
