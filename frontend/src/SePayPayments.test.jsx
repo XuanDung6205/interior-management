@@ -44,11 +44,11 @@ it('removes the QR after server confirms collection', async () => {
  await screen.findByRole('img', {name: /QR thanh toán SePay/});await user.click(screen.getByRole('button',{name:'Làm mới thanh toán'}));
  await waitFor(()=>expect(screen.queryByRole('img',{name:/QR thanh toán SePay/})).not.toBeInTheDocument());expect(screen.getByTestId('payment-remaining')).toHaveTextContent('0 ₫');
 });
-it('creates SePay with the persisted key and keeps it when response is lost', async()=>{
- const {user,calls}=mount('/orders/101/payments',{'GET /api/orders/101/payments':{...sepaySummary,items:[],canCreate:true,createBlockReason:null},'POST /api/orders/101/payments':()=>{throw new TypeError('Connection lost');}});
- await user.selectOptions(await screen.findByLabelText('Phương thức yêu cầu mới'),'SEPAY');await user.click(screen.getByRole('button',{name:'Tạo yêu cầu thanh toán'}));
+it('creates an online payment with the persisted key and keeps it when response is lost', async()=>{
+ const {user,calls}=mount('/orders/101/payments',{'GET /api/orders/101/payments':{...sepaySummary,gateway:{enabled:true},items:[],canCreate:true,createBlockReason:null},'POST /api/orders/101/payments':()=>{throw new TypeError('Connection lost');}});
+ await user.selectOptions(await screen.findByLabelText('Phương thức yêu cầu mới'),'ONLINE');await user.click(screen.getByRole('button',{name:'Tạo yêu cầu thanh toán'}));
  await screen.findByRole('button',{name:'Thử lại yêu cầu thanh toán'});await user.click(screen.getByRole('button',{name:'Thử lại yêu cầu thanh toán'}));
- const posts=calls.filter(c=>c.method==='POST'&&c.url==='/api/orders/101/payments');expect(posts).toHaveLength(2);expect(posts[0].headers['Idempotency-Key']).toBe(posts[1].headers['Idempotency-Key']);expect(JSON.parse(posts[0].body)).toEqual({method:'SEPAY'});
+ const posts=calls.filter(c=>c.method==='POST'&&c.url==='/api/orders/101/payments');expect(posts).toHaveLength(2);expect(posts[0].headers['Idempotency-Key']).toBe(posts[1].headers['Idempotency-Key']);expect(JSON.parse(posts[0].body)).toEqual({method:'ONLINE'});
 });
 it('staff reconciles a SePay UUID through the server without exposing a manual confirmation form',async()=>{
  const staffView={...sepaySummary,selectedPaymentId:31,items:[{...pendingSePay,id:31}],sepayEvents:[]};

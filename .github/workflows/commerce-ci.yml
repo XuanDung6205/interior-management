@@ -165,7 +165,8 @@ jobs:
 
       - name: Start packaged demo and verify routes, assets and API
         run: |
-          python scripts/release.py run --database furniture_shop_test_restore_ci --port 8080 > "$RUNNER_TEMP/commerce-app.log" 2>&1 &
+          # The legacy webhook-QR browser spec still creates one such order; new checkouts never offer it.
+          SEPAY_ACCEPT_NEW=true python scripts/release.py run --database furniture_shop_test_restore_ci --port 8080 > "$RUNNER_TEMP/commerce-app.log" 2>&1 &
           echo "$!" > "$RUNNER_TEMP/commerce-app.pid"
           python scripts/ci_packaged_smoke.py --timeout 120
 

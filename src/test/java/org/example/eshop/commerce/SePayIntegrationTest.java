@@ -21,7 +21,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
 @org.springframework.test.context.TestPropertySource(properties="commerce.jobs.enabled=false")
-@SpringBootTest(classes=CommerceApplication.class,properties={"commerce.payments.bank.mode=DEMO", "commerce.payments.sepay.enabled=true", "commerce.payments.sepay.api-token=unit-test-token", "spring.datasource.hikari.transaction-isolation=TRANSACTION_READ_COMMITTED", "commerce.payments.sepay.webhook-secret=test-only-hmac-key-at-least-32-characters", "commerce.payments.sepay.bank=VietinBank", "commerce.payments.sepay.account-number=0000000001", "commerce.payments.sepay.account-holder=TEST ACCOUNT"})
+@SpringBootTest(classes=CommerceApplication.class,properties={"commerce.payments.bank.accept-new=true","commerce.payments.sepay.accept-new=true","commerce.payments.bank.mode=DEMO", "commerce.payments.sepay.enabled=true", "commerce.payments.sepay.api-token=unit-test-token", "spring.datasource.hikari.transaction-isolation=TRANSACTION_READ_COMMITTED", "commerce.payments.sepay.webhook-secret=test-only-hmac-key-at-least-32-characters", "commerce.payments.sepay.bank=VietinBank", "commerce.payments.sepay.account-number=0000000001", "commerce.payments.sepay.account-holder=TEST ACCOUNT"})
 @ActiveProfiles("commerce")
 @EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 class SePayIntegrationTest {

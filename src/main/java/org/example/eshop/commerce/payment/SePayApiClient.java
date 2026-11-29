@@ -74,7 +74,7 @@ public class SePayApiClient {
         catch(IllegalArgumentException|tools.jackson.core.JacksonException e){throw unavailable();}
     }
     private static CommerceException unavailable(){return CommerceException.conflict("SEPAY_API_UNAVAILABLE","Không xác minh được giao dịch từ SePay. Chưa thay đổi khoản thu; hãy thử lại sau.");}
-    private static final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
+    static final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
         private final java.util.concurrent.CompletableFuture<byte[]> result=new java.util.concurrent.CompletableFuture<>();
         private final ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         private final int maximum;

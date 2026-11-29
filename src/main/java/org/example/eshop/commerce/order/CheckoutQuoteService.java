@@ -30,6 +30,8 @@ public class CheckoutQuoteService {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final BigDecimal shipping,freeThreshold,assembly;
+    private org.example.eshop.commerce.payment.PaymentMethodRules methods;
+    @org.springframework.beans.factory.annotation.Autowired void paymentMethods(org.example.eshop.commerce.payment.PaymentMethodRules rules){methods=rules;}
     public CheckoutQuoteService(JdbcTemplate db,CurrentActorPort actors,CheckoutCatalogPort catalog,
             CheckoutAddressPort addresses,InventoryPort inventory,CouponRepository coupons,
             CouponCalculator calculator,ObjectMapper mapper,Clock clock,
@@ -48,7 +50,7 @@ public class CheckoutQuoteService {
         if(r.cartId()==null||r.cartId()<=0)errors.put("cartId","Giỏ hàng không hợp lệ.");
         if((r.addressId()==null)==(r.shippingAddress()==null))errors.put("shippingAddress","Chọn một địa chỉ đã lưu hoặc nhập địa chỉ nhận hàng.");
         if(r.addressId()!=null&&r.addressId()<=0)errors.put("addressId","Địa chỉ không hợp lệ.");
-        if(!Set.of("COD","BANK_TRANSFER","SEPAY").contains(Objects.toString(r.paymentMethod(),"")))errors.put("paymentMethod","Chọn COD hoặc chuyển khoản.");
+        if(!methods.allowsNew(r.paymentMethod()))errors.put("paymentMethod","Chọn thanh toán khi nhận hàng hoặc thanh toán online.");
         if(r.customerNote()!=null&&r.customerNote().length()>2000)errors.put("customerNote","Ghi chú tối đa 2000 ký tự.");
         if(r.couponCode()!=null&&!r.couponCode().isBlank()&&!r.couponCode().trim().matches("[a-zA-Z0-9_-]{1,50}"))errors.put("couponCode","Mã giảm giá không hợp lệ.");
         if(!errors.isEmpty())throw CommerceException.invalid(errors);

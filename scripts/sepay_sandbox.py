@@ -21,6 +21,9 @@ ALLOWED = {'SEPAY_ENABLED', 'SEPAY_BANK', 'SEPAY_ACCOUNT_NUMBER', 'SEPAY_ACCOUNT
            'SEPAY_AUTOMATION_ENABLED', 'SEPAY_PAYMENT_TTL_SECONDS',
            'SEPAY_RECONCILIATION_INTERVAL_SECONDS', 'SEPAY_BATCH_SIZE',
            'SEPAY_LATE_RECONCILIATION_HOURS', 'SEPAY_REFUNDS_ENABLED'}
+# Payment Gateway (hosted card / QR / NAPAS QR page). Sandbox keys only; the app refuses anything else.
+GATEWAY_ALLOWED = {'SEPAY_PG_MERCHANT_ID', 'SEPAY_PG_SECRET_KEY'}
+GATEWAY_PASSED = GATEWAY_ALLOWED | {'SEPAY_PG_ENABLED'}
 
 
 def private_environment(path):
@@ -40,6 +43,25 @@ def private_environment(path):
             del env[name]
     env.update(values, SEPAY_NO_UPDATE_NOTIFIER='1')
     return env
+
+
+def gateway_environment(path):
+    """Optional private gateway keys. Both keys present turns online payment on; a missing file leaves it off."""
+    path = Path(path)
+    if not path.is_file():
+        return {}
+    values = {}
+    for line in path.read_text(encoding='utf-8-sig').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        key, separator, value = line.partition('=')
+        if not separator or key not in GATEWAY_ALLOWED or key in values or not value or any(ord(c) < 33 for c in value):
+            raise ValueError('Invalid private SePay gateway configuration. Only SEPAY_PG_MERCHANT_ID and SEPAY_PG_SECRET_KEY are allowed.')
+        values[key] = value
+    if values.keys() == GATEWAY_ALLOWED:
+        values['SEPAY_PG_ENABLED'] = 'true'
+    return values
 
 
 def sepay_cli():
@@ -82,6 +104,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['check', 'run', 'login', 'listen'])
     parser.add_argument('--config', type=Path, default=ROOT / '.env.sepay.local')
+    parser.add_argument('--gateway-config', type=Path, default=ROOT / '.env.sepaypg.local')
     parser.add_argument('--database', default='furniture_shop_dev')
     parser.add_argument('--port', type=int, default=8086)
     parser.add_argument('--windows-trust', action='store_true', help='Use Windows trusted root certificates for this Java process (Windows only; TLS remains verified).')
@@ -97,15 +120,20 @@ def main():
             # prepare_run keeps the existing packaged-config, local DB and checksum guards.
             command, child = release.prepare_run(release.RELEASE_DIR / release.JAR_NAME,
                                                     args.database, args.port)
+            gateway = gateway_environment(args.gateway_config)
             for key in ALLOWED:
                 child.pop(key, None)
                 if key in env:
                     child[key] = env[key]
+            for key in GATEWAY_PASSED:
+                child.pop(key, None)
+            child.update(gateway)
             if args.windows_trust:
                 if os.name != 'nt':
                     raise ValueError('--windows-trust is available only on Windows.')
                 command[1:1] = ['-Djavax.net.ssl.trustStoreType=Windows-ROOT', '-Djavax.net.ssl.trustStore=NONE']
-            print('Starting local SePay Sandbox demo on port ' + str(args.port), flush=True)
+            print('Starting local SePay Sandbox demo on port ' + str(args.port)
+                  + ('; online payment (card, QR, NAPAS QR) on' if gateway.get('SEPAY_PG_ENABLED') else '; online payment off'), flush=True)
             return subprocess.call(command, env=child, cwd=ROOT)
         command = [sepay_cli()]
         if args.action == 'login':

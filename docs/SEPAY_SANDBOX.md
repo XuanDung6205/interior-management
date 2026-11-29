@@ -1,7 +1,37 @@
 # Chạy thanh toán SePay Test mode
 
-Luồng này dùng SePay Webhooks Test mode và API v2. Không dùng VNPAY hay bộ Merchant
-ID/Secret Key của Cổng thanh toán SePay. Không chuyển khoản bằng app ngân hàng thật.
+> **Từ 29/11/2026:** đơn mới chỉ chọn **Thanh toán khi nhận hàng** hoặc **Thanh toán
+> online**. Thanh toán online đi qua Cổng thanh toán SePay Sandbox (xem mục
+> [Thanh toán online qua Cổng SePay](#thanh-toán-online-qua-cổng-sepay-sandbox)).
+> Luồng QR + webhook bên dưới chỉ còn phục vụ đơn cũ (đơn mới bị từ chối trừ khi
+> bật `SEPAY_ACCEPT_NEW=true`, chỉ dùng cho kiểm thử).
+
+Luồng QR + webhook dùng SePay Webhooks Test mode và API v2. Không dùng VNPAY. Không
+chuyển khoản bằng app ngân hàng thật.
+
+## Thanh toán online qua Cổng SePay (Sandbox)
+
+1. Trong my.sepay.vn → Cổng thanh toán, bật **Test Mode**; lấy mã đơn vị `SP-TEST-…`
+   và Secret Key `spsk_test_…`. Kiểm tra mục Phương thức thanh toán đã bật thẻ, QR
+   chuyển khoản và QR NAPAS.
+2. Tạo file `.env.sepaypg.local` (đã bị Git ignore) chỉ gồm hai dòng
+   `SEPAY_PG_MERCHANT_ID=…` và `SEPAY_PG_SECRET_KEY=…`. `scripts/sepay_sandbox.py run`
+   tự nạp file này; đủ cả hai khóa thì bật thanh toán online. Khóa live bị từ chối.
+3. Khách chọn **Thanh toán online** khi đặt hàng. Trang thanh toán của đơn có ba nút
+   **Thẻ**, **Quét mã QR**, **QR NAPAS**; mỗi nút gửi form do server ký sang
+   `https://pay-sandbox.sepay.vn/v1/checkout/init` ở thẻ mới.
+4. Trên trang SePay Sandbox: với thẻ, dùng thẻ thử nghiệm; với QR, bấm
+   **Giả lập thanh toán** (ngân hàng giả lập ACMEBank), **không** quét bằng app ngân hàng thật.
+5. Web chỉ ghi "Đã thu tiền" sau khi server gọi
+   `GET https://pgapi-sandbox.sepay.vn/v1/order/detail/{mã}` và thấy `CAPTURED`, đúng mã
+   đơn, đúng số tiền VND, có giao dịch `PAYMENT`/`APPROVED`. Trang thanh toán tự kiểm
+   tra mỗi 10 giây (tối đa 15 phút khi tab đang mở), có nút **Kiểm tra với SePay** cho
+   khách và nhân viên, và tác vụ nền kiểm tra mỗi phút.
+6. Chạy ở `localhost` thì không gửi địa chỉ quay về (tường lửa SePay chặn); sau khi trả
+   xong, quay lại thẻ của web. Chỉ đặt `SEPAY_PG_RETURN_URL` khi web có địa chỉ https công khai.
+7. Tiền về sau khi đơn đã hủy: khoản thu vẫn được ghi và tạo một yêu cầu hoàn đang chờ;
+   nhân viên hoàn trên trang SePay rồi xác nhận bằng chứng từ như luồng hoàn thủ công.
+   Đợt này chưa nhận IPN và chưa hoàn qua API cổng.
 
 ## Chuẩn bị
 

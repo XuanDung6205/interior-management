@@ -1,6 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { createHmac, randomUUID } from 'node:crypto';
 
+async function api(page,path,method='GET',data,key){
+  const headers={};
+  if(method!=='GET'){const csrf=await(await page.request.get('/api/csrf')).json();headers[csrf.headerName]=csrf.token;}
+  if(key)headers['Idempotency-Key']=key;
+  const response=await page.request.fetch(`/api${path}`,{method,headers,...(data===undefined?{}:{data})});
+  expect(response.ok(),`${method} ${path}: ${await response.text()}`).toBeTruthy();
+  return response.json();
+}
 // ADMIN accounts land on /admin after login; customers and staff return to the cart.
 const landingAfterLogin = username => username === (process.env.E2E_ADMIN_USER || 'admin') ? /\/admin$/ : /\/cart$/;
 async function login(page,username){
@@ -20,14 +28,15 @@ test('SePay QR checkout verifies signed transfers once and permits manual refund
   if(await page.getByRole('button',{name:'Xóa tất cả',exact:true}).isVisible()){
     await page.getByRole('button',{name:'Xóa tất cả',exact:true}).click();await page.getByRole('button',{name:'Đồng ý xóa hết',exact:true}).click();
   }
-  await page.getByRole('button',{name:'Thêm Bàn trà Oslo vào giỏ',exact:true}).click();await page.getByRole('link',{name:'Tiếp tục đặt hàng',exact:true}).click();
-  await page.getByLabel('Nhập địa chỉ mới',{exact:true}).check();
-  for(const [label,value] of [['Họ tên người nhận','SePay Browser TEST'],['Số điện thoại','0900000000'],['Địa chỉ','12 Test Sandbox'],['Phường / xã','Phường 1'],['Quận / huyện','Quận 3'],['Tỉnh / thành phố','Hồ Chí Minh']])await page.getByLabel(label,{exact:true}).fill(value);
-  await page.getByLabel('SePay Sandbox · QR thử nghiệm',{exact:true}).check();
-  await page.getByRole('button',{name:'Xem trước đơn hàng',exact:true}).click();await page.getByLabel('Tôi đã kiểm tra thông tin và tổng tiền.',{exact:true}).check();
-  const placed=page.waitForResponse(r=>r.url().endsWith('/api/checkout/orders')&&r.request().method()==='POST');
-  await page.getByRole('button',{name:'Đặt hàng',exact:true}).click();const creation=await placed;expect(creation.status()).toBe(201);const order=await creation.json();
-  await expect(page).toHaveURL(new RegExp(`/orders/${order.id}/payments$`));
+  // New checkouts no longer offer the webhook QR; older orders still use it. The app under test runs with SEPAY_ACCEPT_NEW=true
+  // so this spec can create one such order through the API and keep the legacy flow covered.
+  const catalog=await api(page,'/commerce/catalog/variants?query=Oslo&page=0&size=12');
+  const variant=catalog.items.find(item=>item.active&&item.availableQuantity>=1);expect(variant).toBeTruthy();
+  const cart=await api(page,'/cart/items','POST',{variantId:variant.id,quantity:1});
+  const body={cartId:cart.id,paymentMethod:'SEPAY',assemblyRequested:false,shippingAddress:{recipientName:'SePay Browser TEST',phone:'0900000000',addressLine1:'12 Test Sandbox',wardName:'Phường 1',districtName:'Quận 3',provinceName:'Hồ Chí Minh',countryCode:'VN'}};
+  const quote=await api(page,'/checkout/quote','POST',body);
+  const order=await api(page,'/checkout/orders','POST',{...body,quoteFingerprint:quote.quoteFingerprint},randomUUID());
+  await page.goto(`/orders/${order.id}/payments`);
   await expect(page.getByRole('img',{name:/QR thanh toán SePay/})).toBeVisible();
   await expect.poll(()=>page.getByRole('img',{name:/QR thanh toán SePay/}).evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
   let summary=await(await page.request.get(`/api/orders/${order.id}/payments`)).json();const payment=summary.items[0];

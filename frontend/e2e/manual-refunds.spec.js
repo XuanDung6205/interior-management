@@ -38,7 +38,9 @@ test('demo paid order is cancelled, its unsent refund is replaced and exact refu
     await customerPage.getByRole('link', { name: 'Tiếp tục đặt hàng', exact: true }).click();
     await customerPage.getByLabel('Nhập địa chỉ mới', { exact: true }).check();
     for (const [label, value] of [['Họ tên người nhận', 'Khách demo thanh toán'], ['Số điện thoại', '0900000000'], ['Địa chỉ', '12 Đường Kiểm Thử'], ['Phường / xã', 'Phường 1'], ['Quận / huyện', 'Quận 3'], ['Tỉnh / thành phố', 'Hồ Chí Minh']]) await customerPage.getByLabel(label, { exact: true }).fill(value);
-    await customerPage.getByLabel('Chuyển khoản ngân hàng', { exact: true }).check();
+    // New orders offer COD or online payment; COD keeps this staff-proof flow fully offline.
+    await customerPage.getByLabel('Thanh toán khi nhận hàng', { exact: true }).check();
+    await expect(customerPage.getByLabel('Chuyển khoản ngân hàng', { exact: true })).toHaveCount(0);
     await customerPage.getByLabel('Ghi chú cho cửa hàng', { exact: true }).fill('E2E DEMO thanh toán: no real funds; cancel after verification.');
     await customerPage.getByRole('button', { name: 'Xem trước đơn hàng', exact: true }).click();
     await customerPage.getByLabel('Tôi đã kiểm tra thông tin và tổng tiền.', { exact: true }).check();
@@ -57,7 +59,6 @@ test('demo paid order is cancelled, its unsent refund is replaced and exact refu
     expect(initial.items).toHaveLength(1); paymentId = initial.items[0].id;
     expect(initial.items[0].status).toBe('PENDING'); expect(initial.canCreate).toBe(false);
     await expect(customerPage.getByRole('heading', { name: 'DEMO — không chuyển tiền thật', exact: true })).toBeVisible();
-    await expect(customerPage.getByText('DEMO-KHONG-CHUYEN-TIEN', { exact: true })).toBeVisible();
     await expect(customerPage.getByRole('button', { name: 'Tạo yêu cầu thanh toán', exact: true })).toHaveCount(0);
     expect(createAttemptCount).toBe(0);
     await customerPage.screenshot({ path: 'test-results/commerce-payment-customer-desktop.png', fullPage: true });
@@ -70,7 +71,7 @@ test('demo paid order is cancelled, its unsent refund is replaced and exact refu
     await adminPage.getByRole('link', { name: 'Khoản thu', exact: true }).click();
     await adminPage.getByLabel('Tìm khoản thanh toán', { exact: true }).fill(order.orderNumber);
     await adminPage.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
-    await adminPage.getByLabel('Phương thức thanh toán', { exact: true }).selectOption('BANK_TRANSFER');
+    await adminPage.getByLabel('Phương thức thanh toán', { exact: true }).selectOption('COD');
     await adminPage.getByLabel('Trạng thái thanh toán', { exact: true }).selectOption('PENDING');
     await adminPage.getByRole('link', { name: `Xác minh khoản ${paymentId}`, exact: true }).click();
     await expect(adminPage.getByRole('heading', { name: `Xác minh khoản #${paymentId}`, exact: true })).toBeVisible();

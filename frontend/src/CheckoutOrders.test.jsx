@@ -85,17 +85,20 @@ it('quotes a saved address and places a deliberate order with server amounts and
   expect(JSON.parse(placed.body)).toEqual({ cartId: 4, addressId: 9, shippingAddress: null, couponCode: null, paymentMethod: 'COD', assemblyRequested: false, customerNote: null, quoteFingerprint: 'quote-v1' });
 });
 
-it('submits manual address, coupon, assembly and bank transfer and invalidates the quote after edits', async () => {
-  const { user, calls } = mount('/checkout', { 'POST /api/checkout/quote': quote });
+it('submits manual address, coupon, assembly and online payment and invalidates the quote after edits', async () => {
+  const { user, calls } = mount('/checkout', { 'POST /api/checkout/quote': quote, 'GET /api/payments/sepay-gateway/config': { enabled: true, environment: 'SANDBOX', channels: ['CARD', 'BANK_TRANSFER', 'NAPAS_BANK_TRANSFER'] } });
   await screen.findByLabelText('Nhập địa chỉ mới'); await user.click(screen.getByLabelText('Nhập địa chỉ mới'));
   for (const [label, value] of [['Họ tên người nhận', 'Trần Bình'], ['Số điện thoại', '0911111111'], ['Địa chỉ', '25 Đường Sen'], ['Phường / xã', 'Phường 2'], ['Quận / huyện', 'Quận 3'], ['Tỉnh / thành phố', 'Hồ Chí Minh']]) await user.type(screen.getByLabelText(label, { exact: true }), value);
   await user.type(screen.getByLabelText('Mã ưu đãi'), 'nha10');
   await user.type(screen.getByLabelText('Ghi chú cho cửa hàng'), 'Gọi trước');
-  await user.click(screen.getByLabelText('Chuyển khoản ngân hàng'));
+  await user.click(await screen.findByLabelText('Thanh toán online · SePay Sandbox'));
+  expect(screen.queryByLabelText('Chuyển khoản ngân hàng')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('SePay Sandbox · QR thử nghiệm')).not.toBeInTheDocument();
+  expect(screen.getByText(/chọn Thẻ, Quét mã QR hoặc QR NAPAS/)).toBeInTheDocument();
   await user.click(screen.getByLabelText('Yêu cầu lắp đặt'));
   await requestQuote(user);
   const body = JSON.parse(calls.find(call => call.url === '/api/checkout/quote').body);
-  expect(body).toMatchObject({ addressId: null, shippingAddress: { recipientName: 'Trần Bình', phone: '0911111111', addressLine1: '25 Đường Sen', countryCode: 'VN' }, couponCode: 'NHA10', customerNote: 'Gọi trước', paymentMethod: 'BANK_TRANSFER', assemblyRequested: true });
+  expect(body).toMatchObject({ addressId: null, shippingAddress: { recipientName: 'Trần Bình', phone: '0911111111', addressLine1: '25 Đường Sen', countryCode: 'VN' }, couponCode: 'NHA10', customerNote: 'Gọi trước', paymentMethod: 'ONLINE', assemblyRequested: true });
   await user.type(screen.getByLabelText('Ghi chú cho cửa hàng'), ' khi đến');
   expect(screen.queryByRole('button', { name: 'Đặt hàng' })).not.toBeInTheDocument();
 });

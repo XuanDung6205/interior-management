@@ -14,17 +14,21 @@ import java.util.*;
 public class PaymentService {
     private final OrderStore store;private final PaymentQueryService queries;private final CheckoutQuoteService actors;private final OrderAdminAccess access;private final BankTransferSettings bank;private final OrderAuditPort audit;private final OrderCompletionPolicy completion;private final OrderLifecycleService lifecycle;private final Clock clock;private final SePayPayments sepay;
     public PaymentService(OrderStore store,PaymentQueryService queries,CheckoutQuoteService actors,OrderAdminAccess access,BankTransferSettings bank,OrderAuditPort audit,OrderCompletionPolicy completion,OrderLifecycleService lifecycle,Clock clock,SePayPayments sepay){this.sepay=sepay;this.store=store;this.queries=queries;this.actors=actors;this.access=access;this.bank=bank;this.audit=audit;this.completion=completion;this.lifecycle=lifecycle;this.clock=clock;}
+    private PaymentMethodRules methods;private SePayGatewayPayments card;
+    @org.springframework.beans.factory.annotation.Autowired void paymentOptions(PaymentMethodRules rules,SePayGatewayPayments cardPayments){methods=rules;card=cardPayments;}
+    private static boolean sameRequest(String method,Map<String,Object> p){Object provider=p.get("provider");return switch(method){case "SEPAY"->SePaySettings.PROVIDER.equals(provider);case "ONLINE"->SePayGatewaySettings.PROVIDER.equals(provider);case "COD"->"COD".equals(provider);default->"MANUAL_BANK".equals(provider);};}
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Map<String,Object> create(long id,String method,String key){
-        long actor=actors.actorId();if(method==null||!Set.of("COD","BANK_TRANSFER","SEPAY").contains(method))throw CommerceException.invalid(Map.of("method","Chọn COD hoặc BANK_TRANSFER."));if(key==null||!key.matches("[A-Za-z0-9_-]{8,64}"))throw CommerceException.badRequest("INVALID_IDEMPOTENCY_KEY","Idempotency-Key phải có8–64 ký tự chữ, số, _ hoặc -.");
+        long actor=actors.actorId();if(!methods.allowsNew(method))throw CommerceException.invalid(Map.of("method","Chọn thanh toán khi nhận hàng hoặc thanh toán online."));if(key==null||!key.matches("[A-Za-z0-9_-]{8,64}"))throw CommerceException.badRequest("INVALID_IDEMPOTENCY_KEY","Idempotency-Key phải có8–64 ký tự chữ, số, _ hoặc -.");
         store.jdbc().queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,actor);var order=store.owned(id,actor,true);String scoped="manual:"+actors.hash(List.of(actor,key));
-        var prior=store.rows("SELECT order_id AS orderId,method,provider FROM payments WHERE idempotency_key=?",scoped);if(!prior.isEmpty()){var p=prior.get(0);if(((Number)p.get("orderId")).longValue()!=id||!("SEPAY".equals(method)?SePaySettings.PROVIDER.equals(p.get("provider")):method.equals(p.get("method"))&&!SePaySettings.PROVIDER.equals(p.get("provider"))))throw CommerceException.conflict("IDEMPOTENCY_CONFLICT","Khóa thanh toán đã được dùng cho yêu cầu khác.");return queries.customer(id);}
+        var prior=store.rows("SELECT order_id AS orderId,method,provider FROM payments WHERE idempotency_key=?",scoped);if(!prior.isEmpty()){var p=prior.get(0);if(((Number)p.get("orderId")).longValue()!=id||!sameRequest(method,p))throw CommerceException.conflict("IDEMPOTENCY_CONFLICT","Khóa thanh toán đã được dùng cho yêu cầu khác.");return queries.customer(id);}
         var totals=queries.totals(id);String block=queries.createBlock(order,totals,queries.payments(id,true));if(block!=null)throw CommerceException.conflict(block,PaymentQueryService.message(block));
         if("BANK_TRANSFER".equals(method)&&!Boolean.TRUE.equals(bank.forOrder(order.get("orderNumber").toString()).get("configured")))throw CommerceException.conflict("PAYMENT_BANK_NOT_CONFIGURED",PaymentQueryService.message("PAYMENT_BANK_NOT_CONFIGURED"));
         var now=LocalDateTime.ofInstant(clock.instant(),ZoneOffset.UTC);BigDecimal amount=PaymentQueryService.decimal(order.get("grandTotal")).subtract(totals.collected());
         if("SEPAY".equals(method))sepay.insert(id,amount,scoped,now);
+        else if("ONLINE".equals(method))card.insert(id,amount,scoped,now);
         else store.insert("INSERT INTO payments(order_id,method,provider,idempotency_key,amount,currency,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'PENDING',?,?)",id,method,"COD".equals(method)?"COD":"MANUAL_BANK",scoped,amount,order.get("currency"),now,now);
-        if(Set.of("BANK_TRANSFER","SEPAY").contains(method))store.jdbc().update("UPDATE orders SET confirmation_expires_at=NULL,expiry_retry_after=NULL WHERE id=?",id);
+        if(Set.of("BANK_TRANSFER","SEPAY","ONLINE").contains(method))store.jdbc().update("UPDATE orders SET confirmation_expires_at=NULL,expiry_retry_after=NULL WHERE id=?",id);
         return queries.customer(id);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
