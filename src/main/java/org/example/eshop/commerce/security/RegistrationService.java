@@ -1,6 +1,7 @@
 package org.example.eshop.commerce.security;
 
 import org.example.eshop.commerce.common.CommerceException;
+import org.example.eshop.commerce.account.AccountAuditLog;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -21,10 +22,12 @@ public class RegistrationService {
     private static final Pattern PHONE = Pattern.compile("[+0-9 .()\\-]{0,30}");
     private final NamedParameterJdbcTemplate jdbc;
     private final PasswordEncoder passwords;
+    private final AccountAuditLog audit;
 
-    public RegistrationService(NamedParameterJdbcTemplate jdbc, PasswordEncoder passwords) {
+    public RegistrationService(NamedParameterJdbcTemplate jdbc, PasswordEncoder passwords, AccountAuditLog audit) {
         this.jdbc = jdbc;
         this.passwords = passwords;
+        this.audit = audit;
     }
 
     public record Request(String username, String email, String fullName, String phone,
@@ -70,6 +73,7 @@ public class RegistrationService {
                 Map.of("username", username));
         if (linked != 1) throw new IllegalStateException("CUSTOMER role is unavailable.");
         Long id = jdbc.queryForObject("SELECT id FROM users WHERE username=:username", Map.of("username", username), Long.class);
+        audit.append(id, "USER_REGISTERED", "USER", id, Map.of(), Map.of("status", "ACTIVE"));
         return new Result(id, username, email, fullName);
     }
 

@@ -9,9 +9,11 @@ import java.util.List;
 @Service
 public class AddressBookService {
     private final JdbcAddressBookRepository addresses;
+    private final AccountAuditLog audit;
 
-    public AddressBookService(JdbcAddressBookRepository addresses) {
+    public AddressBookService(JdbcAddressBookRepository addresses, AccountAuditLog audit) {
         this.addresses = addresses;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -23,38 +25,46 @@ public class AddressBookService {
     public AddressResponse create(long userId, AddressRequest request) {
         lockUser(userId);
         boolean firstAddress = addresses.countByUserId(userId) == 0;
-        return addresses.insert(userId, request, firstAddress);
+        AddressResponse created = addresses.insert(userId, request, firstAddress);
+        audit.append(userId, "ADDRESS_CREATED", "ADDRESS", created.id(), java.util.Map.of(),
+                java.util.Map.of("isDefault", created.isDefault()));
+        return created;
     }
 
     @Transactional
     public AddressResponse update(long userId, long addressId, AddressRequest request) {
         lockUser(userId);
-        if (addresses.findOwned(userId, addressId).isEmpty()) {
-            throw addressNotFound();
-        }
+        AddressResponse before = addresses.findOwned(userId, addressId).orElseThrow(AddressBookService::addressNotFound);
         addresses.updateOwned(userId, addressId, request);
-        return addresses.findOwned(userId, addressId).orElseThrow(AddressBookService::addressNotFound);
+        AddressResponse after = addresses.findOwned(userId, addressId).orElseThrow(AddressBookService::addressNotFound);
+        audit.append(userId, "ADDRESS_UPDATED", "ADDRESS", addressId,
+                java.util.Map.of("isDefault", before.isDefault()), java.util.Map.of("isDefault", after.isDefault()));
+        return after;
     }
 
     @Transactional
     public AddressResponse makeDefault(long userId, long addressId) {
         lockUser(userId);
-        if (addresses.findOwned(userId, addressId).isEmpty()) {
-            throw addressNotFound();
-        }
+        AddressResponse before = addresses.findOwned(userId, addressId).orElseThrow(AddressBookService::addressNotFound);
         addresses.clearDefaultForUser(userId);
         if (addresses.setDefaultOwned(userId, addressId) != 1) {
             throw addressNotFound();
         }
-        return addresses.findOwned(userId, addressId).orElseThrow(AddressBookService::addressNotFound);
+        AddressResponse after = addresses.findOwned(userId, addressId).orElseThrow(AddressBookService::addressNotFound);
+        if (!before.isDefault()) audit.append(userId, "ADDRESS_DEFAULT_CHANGED", "ADDRESS", addressId,
+                java.util.Map.of("isDefault", false), java.util.Map.of("isDefault", true));
+        return after;
     }
 
     @Transactional
     public void delete(long userId, long addressId) {
         lockUser(userId);
+        AddressResponse before = addresses.findOwned(userId, addressId).orElseThrow(AddressBookService::addressNotFound);
         if (addresses.deleteOwned(userId, addressId) != 1) {
             throw addressNotFound();
         }
+        audit.append(userId, "ADDRESS_DELETED", "ADDRESS", addressId,
+                java.util.Map.of("isDefault", before.isDefault()), java.util.Map.of());
     }
 
     private void lockUser(long userId) {

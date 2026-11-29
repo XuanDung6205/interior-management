@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     One-command local development startup for Nếp Nhà (MariaDB + Redis + Migrate + Seed + Frontend + Backend).
 .DESCRIPTION

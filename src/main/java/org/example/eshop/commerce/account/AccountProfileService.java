@@ -14,9 +14,11 @@ import java.util.Map;
 @Service
 public class AccountProfileService {
     private final NamedParameterJdbcTemplate jdbc;
+    private final AccountAuditLog audit;
 
-    public AccountProfileService(NamedParameterJdbcTemplate jdbc) {
+    public AccountProfileService(NamedParameterJdbcTemplate jdbc, AccountAuditLog audit) {
         this.jdbc = jdbc;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -26,6 +28,7 @@ public class AccountProfileService {
 
     @Transactional
     public AccountProfileResponse update(long userId, AccountProfileRequest request) {
+        AccountProfileResponse before = find(userId);
         if (request == null) {
             throw CommerceException.badRequest("VALIDATION_ERROR", "Thông tin hồ sơ không hợp lệ.");
         }
@@ -50,7 +53,14 @@ public class AccountProfileService {
             throw CommerceException.conflict("ACCOUNT_EMAIL_EXISTS", "Email đã được sử dụng.",
                     Map.of("email", "Email đã được sử dụng."));
         }
-        return find(userId);
+        AccountProfileResponse after = find(userId);
+        var changed = new java.util.ArrayList<String>();
+        if (!java.util.Objects.equals(before.fullName(), after.fullName())) changed.add("fullName");
+        if (!java.util.Objects.equals(before.email(), after.email())) changed.add("email");
+        if (!java.util.Objects.equals(before.phone(), after.phone())) changed.add("phone");
+        if (!changed.isEmpty()) audit.append(userId, "USER_PROFILE_UPDATED", "USER", userId,
+                Map.of("changedFields", changed), Map.of("changedFields", changed));
+        return after;
     }
 
     private AccountProfileResponse find(long userId) {
