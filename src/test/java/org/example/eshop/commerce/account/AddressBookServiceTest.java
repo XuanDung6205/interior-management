@@ -23,6 +23,9 @@ class AddressBookServiceTest {
     @Mock
     JdbcAddressBookRepository addresses;
 
+    @Mock
+    AccountAuditLog audit;
+
     @InjectMocks
     AddressBookService service;
 
