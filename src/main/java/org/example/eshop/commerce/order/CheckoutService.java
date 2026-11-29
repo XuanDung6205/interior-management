@@ -21,6 +21,8 @@ public class CheckoutService {
     private final Clock clock;
     private final long confirmationTtl;
     private final org.example.eshop.commerce.payment.SePayPayments sepay;
+    private org.example.eshop.commerce.payment.SePayGatewayPayments card;
+    @org.springframework.beans.factory.annotation.Autowired void cardPayments(org.example.eshop.commerce.payment.SePayGatewayPayments payments){card=payments;}
     @Autowired(required = false) private CommerceTrackingService tracking;
     public CheckoutService(OrderStore store,CheckoutQuoteService quotes,OrderQueryService orders,InventoryPort inventory,Clock clock,org.example.eshop.commerce.payment.SePayPayments sepay,@Value("${commerce.order.confirmation-ttl-seconds:86400}")long confirmationTtl){this.sepay=sepay;this.store=store;this.quotes=quotes;this.orders=orders;this.inventory=inventory;this.clock=clock;if(confirmationTtl<60||confirmationTtl>604800)throw new IllegalArgumentException("COD confirmation TTL must be60..604800seconds");this.confirmationTtl=confirmationTtl;}
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -63,6 +65,7 @@ public class CheckoutService {
         store.insert("INSERT INTO order_status_history(order_id,from_status,to_status,changed_by,note,changed_at) VALUES(?,NULL,'PENDING_CONFIRMATION',?,'Khách hàng đặt đơn',?)",id,user,now);
         if(calculation.couponId()!=null)store.insert("INSERT INTO coupon_redemptions(coupon_id,order_id,user_id,discount_amount,status,expires_at,created_at) VALUES(?,?,?,?,'RESERVED',NULL,?)",calculation.couponId(),id,user,q.discountAmount(),now);
         if(new BigDecimal(q.grandTotal()).signum()>0&&"SEPAY".equals(q.paymentMethod()))sepay.insert(id,new BigDecimal(q.grandTotal()),"checkout:"+id,now);
+        else if(new BigDecimal(q.grandTotal()).signum()>0&&"ONLINE".equals(q.paymentMethod()))card.insert(id,new BigDecimal(q.grandTotal()),"checkout:"+id,now);
         else if(new BigDecimal(q.grandTotal()).signum()>0)store.insert("INSERT INTO payments(order_id,method,provider,idempotency_key,amount,currency,status,created_at,updated_at) VALUES(?,?,?, ?,?,'VND','PENDING',?,?)",id,q.paymentMethod(),"COD".equals(q.paymentMethod())?"COD":"MANUAL_BANK","checkout:"+id,q.grandTotal(),now,now);
         if("COD".equals(q.paymentMethod())&&new BigDecimal(q.grandTotal()).signum()>0)store.jdbc().update("UPDATE orders SET confirmation_expires_at=? WHERE id=?",now.plusSeconds(confirmationTtl),id);
         OrderNotifications.placed(store.jdbc(),clock,id);

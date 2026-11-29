@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppC
 
 // Kiểm thử tích hợp MariaDB thật cho toàn bộ luồng Content/Analytics (chạy trong CI hoặc local khi có COMMERCE_TEST_DB_URL)
 @TestPropertySource(properties = "commerce.jobs.enabled=false")
-@SpringBootTest(classes = CommerceApplication.class)
+@SpringBootTest(classes = CommerceApplication.class, properties = {"commerce.payments.bank.accept-new=true","commerce.payments.sepay.accept-new=true"})
 @ActiveProfiles("commerce")
 @EnabledIfEnvironmentVariable(named = "COMMERCE_TEST_DB_URL", matches = ".*furniture_shop_test_.*")
 class ContentAndAnalyticsIntegrationTest {

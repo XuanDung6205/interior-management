@@ -48,7 +48,8 @@ class OrderDispatchTest {
     @Import({OrderDispatchService.class, ShipmentLifecycleService.class, ShipmentScheduleService.class,
         OrderCompletionPolicy.class, OrderLifecycleService.class,
         OrderStore.class, OrderAdminAccess.class, OrderLifecyclePolicy.class, AdminOrderQueryService.class,
-        OrderQueryService.class, OrderCancellationService.class, JdbcOrderAuditAdapter.class, CommerceReadCache.class})
+        OrderQueryService.class, OrderCancellationService.class, JdbcOrderAuditAdapter.class, CommerceReadCache.class,
+        org.example.eshop.commerce.payment.PaymentMethodRules.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("COMMERCE_TEST_DB_URL"),

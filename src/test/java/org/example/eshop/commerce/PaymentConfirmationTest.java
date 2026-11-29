@@ -21,7 +21,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
 @org.springframework.test.context.TestPropertySource(properties="commerce.jobs.enabled=false")
-@SpringBootTest(classes=CommerceApplication.class,properties="commerce.payments.bank.mode=DEMO")
+@SpringBootTest(classes=CommerceApplication.class,properties={"commerce.payments.bank.accept-new=true","commerce.payments.sepay.accept-new=true","commerce.payments.bank.mode=DEMO"})
 @ActiveProfiles("commerce")
 @EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_.*")
 class PaymentConfirmationTest {

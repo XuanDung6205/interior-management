@@ -72,13 +72,13 @@ it.each(['UNCONFIGURED', 'EXPIRED'])('does not present usable bank instructions 
 });
 
 it('only creates an allowed retry with a method body and server-selected amount', async () => {
-  const { user, calls } = mount('/orders/101/payments', { 'GET /api/orders/101/payments': { ...paymentSummary, canCreate: true, createBlockReason: null, items: [{ ...payment, status: 'FAILED' }] }, 'POST /api/orders/101/payments': { status: 201, body: paymentSummary } });
+  const { user, calls } = mount('/orders/101/payments', { 'GET /api/orders/101/payments': { ...paymentSummary, gateway: { enabled: true }, canCreate: true, createBlockReason: null, items: [{ ...payment, status: 'FAILED' }] }, 'POST /api/orders/101/payments': { status: 201, body: paymentSummary } });
   await screen.findByRole('button', { name: 'Tạo yêu cầu thanh toán' });
-  await user.selectOptions(screen.getByLabelText('Phương thức yêu cầu mới'), 'BANK_TRANSFER');
+  await user.selectOptions(screen.getByLabelText('Phương thức yêu cầu mới'), 'ONLINE');
   await user.click(screen.getByRole('button', { name: 'Tạo yêu cầu thanh toán' }));
   await screen.findByText('Đã tạo yêu cầu thanh toán. Chưa xác nhận đã thu tiền.');
   const call = calls.find(call => call.method === 'POST' && call.url.endsWith('/payments'));
-  expect(JSON.parse(call.body)).toEqual({ method: 'BANK_TRANSFER' });
+  expect(JSON.parse(call.body)).toEqual({ method: 'ONLINE' });
   expect(call.headers['Idempotency-Key']).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
 });
 
@@ -205,10 +205,14 @@ it('scopes an uncertain customer payment attempt to its authenticated user and o
   expect(screen.queryByRole('button', { name: 'Thử lại yêu cầu thanh toán' })).not.toBeInTheDocument();
 });
 
-it('disables creating a bank-transfer attempt when public bank details are unconfigured', async () => {
-  mount('/orders/101/payments', { 'GET /api/orders/101/payments': { ...paymentSummary, canCreate: true, items: [], bankTransfer: { mode: 'UNCONFIGURED', configured: false, isDemo: false, notice: 'Chưa cấu hình ngân hàng.', bankName: null, accountNumber: null, accountHolder: null, transferContent: 'NN-101' } } });
+it('offers only COD, plus online payment when the gateway is enabled, for a new payment', async () => {
+  const first = mount('/orders/101/payments', { 'GET /api/orders/101/payments': { ...paymentSummary, canCreate: true, items: [] } });
   await screen.findByLabelText('Phương thức yêu cầu mới');
-  expect(screen.getByRole('option', { name: 'Chuyển khoản ngân hàng' })).toBeDisabled();
+  expect(screen.getAllByRole('option').map(option => option.value)).toEqual(['COD']);
+  first.unmount();
+  mount('/orders/101/payments', { 'GET /api/orders/101/payments': { ...paymentSummary, gateway: { enabled: true }, canCreate: true, items: [] } });
+  await screen.findByRole('option', { name: 'Thanh toán online · SePay Sandbox' });
+  expect(screen.getAllByRole('option').map(option => option.value)).toEqual(['ONLINE', 'COD']);
 });
 
 it('warns that late collection creates a pending refund rather than a returned transfer', async () => {

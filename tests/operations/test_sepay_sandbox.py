@@ -41,5 +41,31 @@ class SePaySetupTest(unittest.TestCase):
             self.assertNotIn('test-token-private',' '.join(args))
             self.assertNotIn('test-hmac-private',' '.join(args))
 
+    def test_gateway_keys_turn_online_payment_on_only_when_both_are_present(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file=Path(directory)/'pg.env'
+            self.assertEqual({},setup.gateway_environment(file))
+            file.write_text('SEPAY_PG_MERCHANT_ID=SP-TEST-ABC123\n',encoding='utf-8')
+            self.assertNotIn('SEPAY_PG_ENABLED',setup.gateway_environment(file))
+            file.write_text('# sandbox\nSEPAY_PG_MERCHANT_ID=SP-TEST-ABC123\nSEPAY_PG_SECRET_KEY=spsk_test_private0001\n',encoding='utf-8')
+            self.assertEqual({'SEPAY_PG_MERCHANT_ID':'SP-TEST-ABC123','SEPAY_PG_SECRET_KEY':'spsk_test_private0001','SEPAY_PG_ENABLED':'true'},setup.gateway_environment(file))
+
+    def test_gateway_file_rejects_other_keys_duplicates_and_blank_values(self):
+        for text in ['SEPAY_PG_ENABLED=true\n','SEPAY_PG_RETURN_URL=https://example.invalid\n','SEPAY_PG_SECRET_KEY=a\nSEPAY_PG_SECRET_KEY=b\n','SEPAY_PG_SECRET_KEY=\n','SEPAY_PG_SECRET_KEY=has space\n']:
+            with tempfile.TemporaryDirectory() as directory:
+                file=Path(directory)/'pg.env';file.write_text(text,encoding='utf-8')
+                with self.assertRaises(ValueError):setup.gateway_environment(file)
+
+    def test_run_passes_gateway_keys_only_through_the_child_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file=self.config(directory);pg=Path(directory)/'pg.env'
+            pg.write_text('SEPAY_PG_MERCHANT_ID=SP-TEST-ABC123\nSEPAY_PG_SECRET_KEY=spsk_test_private0001\n',encoding='utf-8')
+            with patch.object(sys,'argv',['tool','run','--config',str(file),'--gateway-config',str(pg)]),patch.object(setup.release,'prepare_run',return_value=(['java','-jar','app.jar'],{'SEPAY_PG_ENABLED':'false','PATH':'x'})),patch.object(setup.subprocess,'call',return_value=0) as call:
+                self.assertEqual(0,setup.main())
+            args=call.call_args.args[0];child=call.call_args.kwargs['env']
+            self.assertEqual('true',child['SEPAY_PG_ENABLED'])
+            self.assertEqual('spsk_test_private0001',child['SEPAY_PG_SECRET_KEY'])
+            self.assertNotIn('spsk_test_private0001',' '.join(args))
+
 
 if __name__=='__main__':unittest.main()
