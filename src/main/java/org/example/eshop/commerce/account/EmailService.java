@@ -1,4 +1,4 @@
-package org.example.eshop.service;
+package org.example.eshop.commerce.account;
 
 import com.resend.Resend;
 import com.resend.core.exception.ResendException;

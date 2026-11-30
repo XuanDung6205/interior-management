@@ -1,4 +1,4 @@
-package org.example.eshop.service;
+package org.example.eshop.commerce.account;
 
 public class EmailDeliveryException extends RuntimeException {
     public EmailDeliveryException(String message) {

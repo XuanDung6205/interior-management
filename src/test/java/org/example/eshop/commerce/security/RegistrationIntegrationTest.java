@@ -1,7 +1,7 @@
 package org.example.eshop.commerce.security;
 
 import org.example.eshop.commerce.CommerceApplication;
-import org.example.eshop.service.EmailService;
+import org.example.eshop.commerce.account.EmailService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

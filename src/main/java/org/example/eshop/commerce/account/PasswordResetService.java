@@ -1,8 +1,6 @@
 package org.example.eshop.commerce.account;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.example.eshop.service.EmailDeliveryException;
-import org.example.eshop.service.EmailService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
