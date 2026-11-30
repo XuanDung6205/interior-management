@@ -58,7 +58,9 @@ public class AccountPasswordService {
         }
 
         List<PasswordAccount> accounts = jdbc.query("""
-                        SELECT username,full_name,password_hash FROM users WHERE id=:id FOR UPDATE
+                        SELECT u.username,u.full_name,a.password_hash FROM users u
+                        JOIN user_authentications a ON a.user_id=u.id AND a.provider='LOCAL'
+                        WHERE u.id=:id FOR UPDATE
                         """, Map.of("id", userId), (rs, row) -> new PasswordAccount(
                 rs.getString("username"), rs.getString("full_name"), rs.getString("password_hash")));
         if (accounts.isEmpty()) throw CommerceException.notFound("ACCOUNT_NOT_FOUND", "Không tìm thấy tài khoản.");
@@ -74,7 +76,8 @@ public class AccountPasswordService {
         }
 
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        jdbc.update("UPDATE users SET password_hash=:passwordHash,updated_at=:updatedAt WHERE id=:id",
+        jdbc.update("UPDATE user_authentications SET password_hash=:passwordHash,updated_at=:updatedAt " +
+                        "WHERE user_id=:id AND provider='LOCAL'",
                 Map.of("passwordHash", passwordEncoder.encode(newPassword), "updatedAt", now, "id", userId));
         jdbc.update("""
                         INSERT INTO audit_logs(actor_user_id,actor_name_snapshot,action,entity_type,entity_id,

@@ -1,8 +1,10 @@
 -- Used only inside START TRANSACTION by verify_schema.py. Never seed real data.
-INSERT INTO users(username,email,password_hash,full_name) VALUES('VERIFY-USER-1','verify-1@example.invalid','not-a-login-hash','Verify One');
+INSERT INTO users(username,email,full_name) VALUES('VERIFY-USER-1','verify-1@example.invalid','Verify One');
 SET @u1=LAST_INSERT_ID();
-INSERT INTO users(username,email,password_hash,full_name) VALUES('VERIFY-USER-2','verify-2@example.invalid','not-a-login-hash','Verify Two');
+INSERT INTO user_authentications(user_id,provider,provider_user_id,password_hash) VALUES(@u1,'LOCAL',CAST(@u1 AS CHAR),'not-a-login-hash');
+INSERT INTO users(username,email,full_name) VALUES('VERIFY-USER-2','verify-2@example.invalid','Verify Two');
 SET @u2=LAST_INSERT_ID();
+INSERT INTO user_authentications(user_id,provider,provider_user_id,password_hash) VALUES(@u2,'LOCAL',CAST(@u2 AS CHAR),'not-a-login-hash');
 INSERT INTO user_addresses(user_id,recipient_name,phone,address_line1,is_default) VALUES(@u1,'Verify One','0900000000','Original profile address',1);
 INSERT INTO categories(name,slug) VALUES('Verification','verify-category');
 SET @cat=LAST_INSERT_ID();

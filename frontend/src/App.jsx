@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { createApiClient } from './lib/apiClient';
 import { SessionContext } from './lib/session';
@@ -68,6 +68,7 @@ export default function App() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const googleReturnHandled = useRef(false);
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
@@ -76,6 +77,17 @@ export default function App() {
     api.request('/session').then(value => { if (active) setSession(value); }).catch(value => { if (active) setError(value); });
     return () => { active = false; };
   }, [api, revision]);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('oauth') !== 'success' || !session || googleReturnHandled.current) return;
+    googleReturnHandled.current = true;
+    if (!session.authenticated) {
+      try { window.sessionStorage.removeItem('commerceGoogleReturnTo'); } catch { /* Storage can be unavailable in private browsing. */ }
+      navigate('/login?oauth=failed', { replace: true });
+      return;
+    }
+    try { window.sessionStorage.removeItem('commerceGoogleReturnTo'); } catch { /* Storage can be unavailable in private browsing. */ }
+    api.mergeCart().catch(setError).finally(() => navigate('/', { replace: true }));
+  }, [api, location.search, navigate, session]);
   useEffect(() => {
     if (location.hash && session) document.getElementById(location.hash.slice(1))?.scrollIntoView?.();
   }, [location.pathname, location.hash, session]);

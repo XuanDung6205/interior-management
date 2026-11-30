@@ -10,7 +10,8 @@ import re
 import shutil
 import subprocess
 import sys
-from schema_registry import LATEST_TABLES, MIGRATION_RANGE, migration_paths, verify_runtime_columns
+from schema_registry import (LATEST_TABLES, MIGRATION_RANGE, migration_paths,
+                             verify_local_auth_migration, verify_runtime_columns)
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -48,7 +49,19 @@ def main():
                 assert bootstrap.count("CREATE DATABASE furniture_shop ")==1 and bootstrap.count("USE furniture_shop;")==1
                 bootstrap=bootstrap.replace("CREATE DATABASE furniture_shop ",f"CREATE DATABASE {args.database} ").replace("USE furniture_shop;",f"USE {args.database};")
                 sql(bootstrap)
+            has_legacy_hash = True
             for migration in migrations[1:]:
+                if migration.name.startswith("V018__"):
+                    has_legacy_hash = sql("SELECT COUNT(*) FROM information_schema.COLUMNS "
+                                          f"WHERE TABLE_SCHEMA='{args.database}' AND TABLE_NAME='users' AND COLUMN_NAME='password_hash'") == "1"
+                    if not has_legacy_hash:
+                        continue
+                if migration.name.startswith("V019__") and has_legacy_hash:
+                    verified = sql("SELECT (SELECT COUNT(*) FROM users)=(SELECT COUNT(*) FROM user_authentications WHERE provider='LOCAL') "
+                        "AND NOT EXISTS(SELECT 1 FROM users u LEFT JOIN user_authentications a "
+                        "ON a.user_id=u.id AND a.provider='LOCAL' WHERE a.id IS NULL "
+                        "OR a.provider_user_id<>CAST(u.id AS CHAR) OR BINARY a.password_hash<>BINARY u.password_hash)")
+                    verify_local_auth_migration(verified)
                 sql(migration.read_text(encoding="utf-8"),args.database)
         inventory=sql("SELECT TABLE_NAME,TABLE_TYPE,COALESCE(ENGINE,'') FROM information_schema.TABLES "
                       f"WHERE TABLE_SCHEMA='{args.database}' ORDER BY TABLE_NAME;")
@@ -58,7 +71,7 @@ def main():
         columns=sql("SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE FROM information_schema.COLUMNS "
                     f"WHERE TABLE_SCHEMA='{args.database}' AND TABLE_NAME IN ('vector_store','commerce_vector_reindex_outbox','products');")
         verify_runtime_columns(columns)
-        print(f"Verified {args.database}: exact {len(LATEST_TABLES)} InnoDB tables, VECTOR(768), V014 vector, V015 catalog, V016 password-reset and V017 cleanup schema "+MIGRATION_RANGE+".")
+        print(f"Verified {args.database}: exact {len(LATEST_TABLES)} InnoDB tables, VECTOR(768), V014 vector, V015 catalog, V016 password-reset, V017 cleanup and V018-V019 authentication schema "+MIGRATION_RANGE+".")
         return
     if len(os.environ.get("DEMO_PASSWORD",""))<10:
         parser.error("Supply DEMO_PASSWORD with at least 10 characters; it is not printed.")
@@ -78,7 +91,8 @@ def main():
     password_hash=hashed.stdout
     seed="START TRANSACTION;\n"
     for username,role,name in [("admin","ADMIN","Quản trị Commerce"),("customer","CUSTOMER","Khách hàng Commerce")]:
-        seed+=f"INSERT INTO users(username,email,password_hash,full_name,status) VALUES('{username}','{username}@example.invalid','{password_hash}','{name}','ACTIVE') ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),status='ACTIVE';\n"
+        seed+=f"INSERT INTO users(username,email,full_name,status) VALUES('{username}','{username}@example.invalid','{name}','ACTIVE') ON DUPLICATE KEY UPDATE status='ACTIVE';\n"
+        seed+=f"INSERT INTO user_authentications(user_id,provider,provider_user_id,password_hash) SELECT id,'LOCAL',CAST(id AS CHAR),'{password_hash}' FROM users WHERE username='{username}' ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),updated_at=CURRENT_TIMESTAMP(6);\n"
         seed+=f"INSERT IGNORE INTO user_roles(user_id,role_id) SELECT u.id,r.id FROM users u CROSS JOIN roles r WHERE u.username='{username}' AND r.code='{role}';\n"
     seed+="INSERT INTO categories(name,slug) VALUES('Nội thất phòng khách','demo-phong-khach') ON DUPLICATE KEY UPDATE name=VALUES(name);\n"
     fixtures=[("Sofa Modena","demo-modena","MODENA-KEM","Kem / 2 mét","12900000.00","photo-1555041469-a586c61ea9bc"),("Bàn trà Oslo","demo-oslo","OSLO-SOI","Gỗ sồi tự nhiên","2490000.00","photo-1533090161767-e6ffed986c88"),("Ghế thư giãn Aalto","demo-aalto","AALTO-BE","Vải beige","3890000.00","photo-1567538096630-e0c55bd6374c")]

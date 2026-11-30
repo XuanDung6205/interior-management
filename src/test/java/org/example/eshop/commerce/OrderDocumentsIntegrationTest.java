@@ -43,7 +43,7 @@ class OrderDocumentsIntegrationTest {
     @BeforeEach void fixture() {
         assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));
         for(var actor:List.of(staff,owner,other)) {
-            db.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",actor.getUserId(),actor.getUsername(),actor.getUsername()+"@example.invalid","unused",actor.getUsername());
+            db.update("INSERT INTO users(id,username,email,full_name) VALUES(?,?,?,?)",actor.getUserId(),actor.getUsername(),actor.getUsername()+"@example.invalid",actor.getUsername());
             db.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",actor.getUserId(),actor==staff?"STAFF":"CUSTOMER");
         }
         db.update("INSERT INTO categories(id,name,slug) VALUES(881100,'Docs','docs-test')");

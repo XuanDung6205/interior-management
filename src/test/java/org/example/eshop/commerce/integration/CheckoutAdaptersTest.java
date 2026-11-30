@@ -86,7 +86,7 @@ abstract class CheckoutAdapterFixture {
         tx=new TransactionTemplate(transactions);
         cleanup();
         tx.executeWithoutResult(status -> {
-            jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(910001,'ord-adapter','adapter@example.invalid','not-a-login-hash','Adapter Customer'),(910002,'ord-adapter-other','adapter-other@example.invalid','not-a-login-hash','Other Customer')");
+            jdbc.update("INSERT INTO users(id,username,email,full_name) VALUES(910001,'ord-adapter','adapter@example.invalid','Adapter Customer'),(910002,'ord-adapter-other','adapter-other@example.invalid','Other Customer')");
             jdbc.update("INSERT INTO user_addresses(id,user_id,label,recipient_name,phone,address_line1,district_name,province_name) VALUES(910001,910001,'Home','Adapter Customer','0901234567','10 Test Street','Test District','Test Province'),(910002,910002,'Other','Other Customer','0901234568','20 Test Street','Other District','Other Province')");
             jdbc.update("INSERT INTO categories(id,name,slug) VALUES(910001,'Adapter Sofa','ord-adapter-sofa')");
             jdbc.update("INSERT INTO products(id,category_id,name,slug,status,warranty_months,assembly_required) VALUES(910001,910001,'Adapter Sofa','ord-adapter-sofa','ACTIVE',24,1)");

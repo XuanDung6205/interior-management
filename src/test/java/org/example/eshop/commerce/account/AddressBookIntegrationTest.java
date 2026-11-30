@@ -111,9 +111,9 @@ class AddressBookIntegrationTest {
     private String createUser() {
         String username = "address-" + UUID.randomUUID().toString().substring(0, 12);
         jdbc.update("""
-                INSERT INTO users(username,email,password_hash,full_name,status)
-                VALUES(?,?,?,'Address Test','ACTIVE')
-                """, username, username + "@example.invalid", "{bcrypt}test-only-not-a-login-password");
+                INSERT INTO users(username,email,full_name,status)
+                VALUES(?,?,'Address Test','ACTIVE')
+                """, username, username + "@example.invalid");
         return username;
     }
 

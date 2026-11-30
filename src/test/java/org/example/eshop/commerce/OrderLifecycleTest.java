@@ -38,7 +38,7 @@ class OrderLifecycleTest {
         assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));
         db.execute("DROP TRIGGER IF EXISTS ord_fail_audit");
         for(String table:List.of("audit_logs","refunds","payment_events","payments","shipment_items","shipments","inventory_movements","inventory_reservations","coupon_redemptions","order_status_history","order_addresses","order_items","orders","cart_items","carts","coupons","user_addresses","inventory_balances","product_images","variant_materials","product_variants","products","categories","user_roles","users"))db.update("DELETE FROM "+table);
-        for(var actor:List.of(admin,customer,other,staff)){db.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",actor.id(),actor.getUsername(),actor.getUsername()+"@example.invalid","unused",actor.getUsername());db.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",actor.id(),actor.roles().iterator().next());}
+        for(var actor:List.of(admin,customer,other,staff)){db.update("INSERT INTO users(id,username,email,full_name) VALUES(?,?,?,?)",actor.id(),actor.getUsername(),actor.getUsername()+"@example.invalid",actor.getUsername());db.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",actor.id(),actor.roles().iterator().next());}
         db.update("UPDATE users SET full_name='Khách_An' WHERE id=102");
         db.update("INSERT INTO categories(id,name,slug) VALUES(1001,'Sofa','admin-sofa')");
         db.update("INSERT INTO products(id,category_id,name,slug,status,assembly_required,warranty_months) VALUES(1001,1001,'Sofa admin','admin-sofa','ACTIVE',1,24)");

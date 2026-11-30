@@ -50,7 +50,7 @@ class OrderCompletionPolicyTest {
         assertThat(jdbc.queryForObject("SELECT DATABASE()",String.class)).startsWith("furniture_shop_test_ord_policy_");
         tx=new TransactionTemplate(transactions);cleanup();
         tx.executeWithoutResult(status -> {
-            jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(920001,'ord-policy','policy@example.invalid','not-a-login-hash','Policy Customer')");
+            jdbc.update("INSERT INTO users(id,username,email,full_name) VALUES(920001,'ord-policy','policy@example.invalid','Policy Customer')");
             jdbc.update("INSERT INTO categories(id,name,slug) VALUES(920001,'Policy Sofa','ord-policy-sofa')");
             jdbc.update("INSERT INTO products(id,category_id,name,slug,status,assembly_required) VALUES(920001,920001,'Policy Sofa','ord-policy-sofa','ACTIVE',1)");
             jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price) VALUES(920001,920001,'ORD-POLICY-SKU','oak','Oak',100)");

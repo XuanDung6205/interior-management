@@ -41,7 +41,7 @@ class CheckoutTransactionTest {
         assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));
         for(String t:List.of("refunds","payment_events","payments","shipment_items","shipments","inventory_movements","inventory_reservations","coupon_redemptions","order_status_history","order_addresses","order_items","orders","cart_items","carts","coupons","user_addresses","inventory_balances","product_images","variant_materials","product_variants","products","categories","user_roles","users")) db.update("DELETE FROM "+t);
         for(var u:List.of(alice,bob)) {
-            db.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",u.getUserId(),u.getUsername(),u.getUsername()+"@example.invalid","unused",u.getUsername());
+            db.update("INSERT INTO users(id,username,email,full_name) VALUES(?,?,?,?)",u.getUserId(),u.getUsername(),u.getUsername()+"@example.invalid",u.getUsername());
             db.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code='CUSTOMER'",u.getUserId());
         }
         db.update("INSERT INTO categories(id,name,slug) VALUES(1001,'Sofa','checkout-sofa')");

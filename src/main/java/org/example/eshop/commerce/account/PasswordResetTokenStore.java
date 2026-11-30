@@ -39,7 +39,9 @@ public class PasswordResetTokenStore {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         jdbc.update("DELETE FROM password_reset_tokens WHERE expires_at<=:now", Map.of("now", now));
         List<Account> accounts = jdbc.query("""
-                        SELECT id,email,status FROM users WHERE email=:email FOR UPDATE
+                        SELECT u.id,u.email,u.status FROM users u
+                        JOIN user_authentications a ON a.user_id=u.id AND a.provider='LOCAL'
+                        WHERE email=:email FOR UPDATE
                         """, Map.of("email", email), (rs, row) ->
                 new Account(rs.getLong("id"), rs.getString("email"), rs.getString("status")));
         if (accounts.isEmpty() || !"ACTIVE".equals(accounts.get(0).status())) return Optional.empty();

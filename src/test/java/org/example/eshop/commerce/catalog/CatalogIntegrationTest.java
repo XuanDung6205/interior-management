@@ -45,7 +45,7 @@ class CatalogIntegrationTest {
     @BeforeEach void setup() {
         assertTrue(jdbc.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));
         for(var principal:new CommercePrincipal[]{admin,staff,customer}) {
-            jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",principal.getUserId(),principal.getUsername(),principal.getUsername()+"@example.invalid","unused",principal.fullName());
+            jdbc.update("INSERT INTO users(id,username,email,full_name) VALUES(?,?,?,?)",principal.getUserId(),principal.getUsername(),principal.getUsername()+"@example.invalid",principal.fullName());
             jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",principal.getUserId(),principal==admin?"ADMIN":principal==staff?"STAFF":"CUSTOMER");
         }
         jdbc.update("INSERT INTO categories(id,name,slug) VALUES(870001,'Catalog root','catalog-root')");

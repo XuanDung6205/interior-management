@@ -33,7 +33,7 @@ public class PasswordResetService {
     public PasswordResetService(PasswordResetTokenStore tokens, EmailService emails,
                                 NamedParameterJdbcTemplate jdbc, PasswordEncoder passwordEncoder,
                                 ObjectMapper mapper, Clock clock,
-                                @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
+                                @Value("${app.base-url:http://127.0.0.1:5173}") String frontendUrl) {
         this.tokens = tokens;
         this.emails = emails;
         this.jdbc = jdbc;
@@ -134,7 +134,8 @@ public class PasswordResetService {
         if (foundTokens.isEmpty() || foundTokens.get(0).consumedAt() != null
                 || !foundTokens.get(0).expiresAt().isAfter(now)) throw invalidToken();
 
-        jdbc.update("UPDATE users SET password_hash=:passwordHash,updated_at=:updatedAt WHERE id=:userId",
+        jdbc.update("UPDATE user_authentications SET password_hash=:passwordHash,updated_at=:updatedAt " +
+                        "WHERE user_id=:userId AND provider='LOCAL'",
                 Map.of("passwordHash", passwordEncoder.encode(newPassword), "updatedAt", now, "userId", userId));
         jdbc.update("""
                         UPDATE password_reset_tokens SET consumed_at=:now
