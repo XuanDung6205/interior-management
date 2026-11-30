@@ -1,8 +1,8 @@
 # Database nội thất — furniture_shop
 
-Schema bootstrap có 33 bảng nghiệp vụ chính và 12 bảng mở rộng, tổng cộng **45 bảng**. Runtime hiện tại có **50 bảng**: V008 thêm hai bảng thông báo, V013 thêm hai bảng vector/outbox, V016 thêm bảng token đặt lại mật khẩu (`password_reset_tokens`); V014 và V015 chỉ thêm cột/index/FK. Registry dùng chung ở `scripts/schema_registry.py` quy định thứ tự V001–V016 và tập tên bảng chính xác cho create/migrate, CI, release và recovery. Database được sử dụng là `furniture_shop` (hoặc `furniture_shop_dev` trong môi trường phát triển); database `eshop` cũ và các script khởi tạo/seed cũ đã được dọn theo yêu cầu.
+Schema bootstrap có 33 bảng nghiệp vụ chính và 12 bảng mở rộng, tổng cộng **45 bảng**. Runtime hiện tại có **49 bảng**: V008 thêm hai bảng thông báo, V013 thêm hai bảng vector/outbox, V016 thêm bảng token đặt lại mật khẩu (`password_reset_tokens`), V017 xóa bảng `warranty_requests` không sử dụng; V014 và V015 chỉ thêm cột/index/FK. Registry dùng chung ở `scripts/schema_registry.py` quy định thứ tự V001–V017 và tập tên bảng chính xác cho create/migrate, CI, release và recovery. Database được sử dụng là `furniture_shop` (hoặc `furniture_shop_dev` trong môi trường phát triển); database `eshop` cũ và các script khởi tạo/seed cũ đã được dọn theo yêu cầu.
 
-Bộ SQL demo gộp 1 file: [tạo DB 50 bảng và nạp dữ liệu mẫu](demo/README.md).
+Bộ SQL demo gộp 1 file: [tạo DB 49 bảng và nạp dữ liệu mẫu](demo/README.md).
 
 ## Kết nối bằng HeidiSQL
 
@@ -24,7 +24,8 @@ Mật khẩu không được ghi trong repository, SQL hay tài liệu này. Kh�
 - `V013__vector_store_and_reindex_outbox.sql`: thêm `vector_store` (`VECTOR(768)`, cosine index) và `commerce_vector_reindex_outbox`; tổng49bảng. V001/V013 đã áp dụng được giữ nguyên.
 - `V014__commerce_vector_runtime.sql`: metadata catalog/fingerprint/model, FK cascade cho catalog vector và lease/retry cho outbox; không thêm bảng.
 - `V015__catalog_management.sql`: thêm version chống mất cập nhật sản phẩm và các index truy vấn catalog; không thêm bảng, giữ nguyên ID sản phẩm/SKU và dữ liệu đơn/kho.
-- `V016__account_password_reset.sql`: thêm `password_reset_tokens`, chỉ lưu SHA-256 token, hạn dùng và trạng thái tiêu thụ; tổng **50 bảng**. Runtime cần đủ **V001–V016**, theo đúng registry.
+- `V016__account_password_reset.sql`: thêm `password_reset_tokens`, chỉ lưu SHA-256 token, hạn dùng và trạng thái tiêu thụ; tổng 50 bảng.
+- `V017__drop_warranty_requests.sql`: xóa bảng `warranty_requests` chưa dùng trong runtime; tổng **49 bảng**. Runtime cần đủ **V001–V017**, theo đúng registry.
 - `verify_schema.py`: kiểm tra tích hợp bằng MariaDB CLI, chỉ chấp nhận tên `furniture_shop` hoặc `furniture_shop_test_*`.
 - `verification-fixture.sql`: dữ liệu kiểm thử bên trong transaction; script kiểm tra sẽ rollback, không phải dữ liệu mẫu để import.
 
@@ -63,7 +64,7 @@ Script mặc định dùng client `C:\Program Files\MariaDB 12.2\bin\mariadb.exe
 
 **Thanh toán/giao hàng (4):** `payments`, `payment_events`, `shipments`, `shipment_items`.
 
-**Đổi trả/hoàn tiền/bảo hành (4):** `return_requests`, `return_items`, `refunds`, `warranty_requests`.
+**Đổi trả/hoàn tiền (3):** `return_requests`, `return_items`, `refunds` (`warranty_requests` đã được gỡ bỏ ở V017).
 
 **Đánh giá (2):** `reviews`, `review_images`.
 

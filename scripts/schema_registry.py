@@ -24,8 +24,9 @@ MIGRATIONS = (
     "V014__commerce_vector_runtime.sql",
     "V015__catalog_management.sql",
     "V016__account_password_reset.sql",
+    "V017__drop_warranty_requests.sql",
 )
-LATEST_REVISION = "V016"
+LATEST_REVISION = "V017"
 MIGRATION_RANGE = "V001-" + LATEST_REVISION
 BASE_TABLES = frozenset("""
 users roles user_roles user_addresses categories rooms materials brands products
@@ -38,8 +39,16 @@ warranty_requests tracking_events audit_logs chat_conversations chat_messages ba
 """.split())
 HISTORICAL_TABLES = BASE_TABLES | {"commerce_notification_outbox", "commerce_notifications"}
 V014_TABLES = HISTORICAL_TABLES | {"vector_store", "commerce_vector_reindex_outbox"}
-LATEST_TABLES = V014_TABLES | {"password_reset_tokens"}
-SUPPORTED_TABLES = {"V012": HISTORICAL_TABLES, "V014": V014_TABLES, "V015": V014_TABLES, LATEST_REVISION: LATEST_TABLES}
+V016_TABLES = V014_TABLES | {"password_reset_tokens"}
+LATEST_TABLES = V016_TABLES - {"warranty_requests"}
+SUPPORTED_TABLES = {
+    "V012": HISTORICAL_TABLES,
+    "V014": V014_TABLES,
+    "V015": V014_TABLES,
+    "V016": V016_TABLES,
+    LATEST_REVISION: LATEST_TABLES,
+}
+ALL_SUPPORTED_TABLES = frozenset().union(*SUPPORTED_TABLES.values())
 VECTOR_COLUMN_TYPES = {
     ("vector_store", "embedding"): "vector(768)",
     ("vector_store", "catalog_product_id"): "bigint",

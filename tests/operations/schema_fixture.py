@@ -10,7 +10,7 @@ warranty_requests tracking_events audit_logs chat_conversations chat_messages ba
 articles commerce_notification_outbox commerce_notifications
 """.split())
 V014_TABLES = HISTORICAL_TABLES | {"vector_store", "commerce_vector_reindex_outbox"}
-LATEST_TABLES = V014_TABLES | {"password_reset_tokens"}
+LATEST_TABLES = (V014_TABLES | {"password_reset_tokens"}) - {"warranty_requests"}
 LATEST_COLUMNS = """products\tversion\tbigint(20)
 vector_store\tembedding\tvector(768)
 vector_store\tcatalog_product_id\tbigint(20)

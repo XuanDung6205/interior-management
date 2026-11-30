@@ -63,7 +63,7 @@ class ContentAndAnalyticsIntegrationTest {
 
     private static final List<String> CLEANUP_TABLES = List.of(
             "chat_messages", "chat_conversations", "review_images", "reviews", "wishlist_items",
-            "tracking_events", "articles", "banners", "warranty_requests",
+            "tracking_events", "articles", "banners",
             "commerce_notifications", "commerce_notification_outbox", "audit_logs",
             "refunds", "return_items", "return_requests", "payment_events", "payments",
             "shipment_items", "shipments", "inventory_movements", "inventory_reservations",

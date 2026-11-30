@@ -28,7 +28,7 @@ def example_release(directory, extra=None):
             archive.writestr(name, value)
     checksum = release.digest(jar)
     (jar.parent / 'release.json').write_text(json.dumps({'formatVersion': 1, 'artifact': jar.name, 'sha256': checksum,
-                                                       'schemaMigrations': release.MIGRATION_RANGE, 'schemaTables': 50}))
+                                                       'schemaMigrations': release.MIGRATION_RANGE, 'schemaTables': len(release.LATEST_TABLES)}))
     (jar.parent / (jar.name + '.sha256')).write_text(checksum + '  ' + jar.name + '\n')
     return jar
 

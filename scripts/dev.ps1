@@ -53,7 +53,7 @@ Write-Host "[1/4] Khởi động MariaDB & Redis trong Docker..." -ForegroundCol
 docker compose up -d mariadb redis
 
 $initAction = if ($SkipSeed) { 'migrate' } else { 'init' }
-Write-Host "[2/4] Tự động chạy migration (V001-V016) và nạp dữ liệu đồng bộ ($initAction)..." -ForegroundColor Cyan
+Write-Host "[2/4] Tự động chạy migration (V001-V017) và nạp dữ liệu đồng bộ ($initAction)..." -ForegroundColor Cyan
 docker compose run --rm db-init $initAction
 
 $FrontendDir = Join-Path $Root 'frontend'

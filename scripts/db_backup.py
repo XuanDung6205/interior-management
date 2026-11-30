@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from schema_registry import HISTORICAL_TABLES, LATEST_TABLES, inventory_revision
+from schema_registry import ALL_SUPPORTED_TABLES, HISTORICAL_TABLES, LATEST_TABLES, inventory_revision
 
 CONTENT_TYPE = "application/vnd.commerce.mariadb-logical-backup+json"
 NAME = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
@@ -138,7 +138,7 @@ def analyze_dump(payload):
             if tokens[2][0] != "identifier" or raw[3] != "(":
                 raise BackupError("Unsupported CREATE TABLE syntax.")
             name = raw[2][1:-1]
-            if name not in LATEST_TABLES:
+            if name not in ALL_SUPPORTED_TABLES:
                 raise BackupError("Table name is outside the supported commerce inventory.")
             if name in tables or any(kind == "word" and value.upper() in forbidden for kind, value in tokens):
                 raise BackupError("Unsafe or duplicate table definition.")

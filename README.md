@@ -1,6 +1,6 @@
 # Nếp Nhà — Hệ thống bán lẻ nội thất
 
-Ứng dụng thương mại điện tử nội thất xây dựng bằng **Spring Boot REST API + React (Vite) + MariaDB 12.2 + Redis 7**, main class `org.example.eshop.commerce.CommerceApplication`. Schema runtime gồm **50 bảng InnoDB** (migration `V001`–`V016`, đăng ký tại [schema_registry.py](scripts/schema_registry.py)).
+Ứng dụng thương mại điện tử nội thất xây dựng bằng **Spring Boot REST API + React (Vite) + MariaDB 12.2 + Redis 7**, main class `org.example.eshop.commerce.CommerceApplication`. Schema runtime gồm **49 bảng InnoDB** (migration `V001`–`V017`, đăng ký tại [schema_registry.py](scripts/schema_registry.py)).
 
 ## Khởi chạy nhanh (1 lệnh, dữ liệu giống nhau giữa mọi thành viên)
 
