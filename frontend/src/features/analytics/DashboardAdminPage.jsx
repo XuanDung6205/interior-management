@@ -14,14 +14,14 @@ const ORDER_STATUS_LABELS = {
 };
 
 const FUNNEL_LABELS = {
-  PAGE_VIEW: 'Lượt xem trang (client)',
-  PRODUCT_VIEW: 'Xem sản phẩm (client)',
-  SEARCH: 'Tìm kiếm (client)',
-  FILTER: 'Lọc danh mục (client)',
-  ADD_TO_CART_CLICK: 'Bấm thêm giỏ (client)',
-  ADD_TO_CART: 'Thêm giỏ thành công (server)',
-  CHECKOUT_START: 'Vào trang đặt hàng (client)',
-  ORDER_PLACED: 'Đặt đơn thành công (server)',
+  PAGE_VIEW: 'Lượt xem trang',
+  PRODUCT_VIEW: 'Xem sản phẩm',
+  SEARCH: 'Tìm kiếm',
+  FILTER: 'Lọc danh mục',
+  ADD_TO_CART_CLICK: 'Bấm thêm vào giỏ',
+  ADD_TO_CART: 'Thêm giỏ thành công',
+  CHECKOUT_START: 'Vào trang đặt hàng',
+  ORDER_PLACED: 'Đặt đơn thành công',
 };
 
 const CACHE_BACKEND_LABELS = {
@@ -161,7 +161,7 @@ export default function DashboardAdminPage() {
         </section>
 
         <section className="panel order-section-body">
-          <h2>Phễu hành vi người dùng (tracking_events)</h2>
+          <h2>Phễu hành vi người dùng</h2>
           <dl className="operations-metrics">
             {Object.entries(data.funnel).map(([step, count]) => (
               <div key={step}>

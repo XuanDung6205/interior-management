@@ -22,6 +22,6 @@ export default function SiteFooter() {
         {column.links.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
       </nav>)}
     </div>
-    <div className="site-footer-bottom"><span>© {new Date().getFullYear()} Nếp Nhà · Đồ án nhóm, dữ liệu demo</span><span className="site-footer-icons" aria-hidden="true"><Icon name="sofa" size={18} /><Icon name="armchair" size={18} /><Icon name="lamp" size={18} /><Icon name="plant" size={18} /></span></div>
+    <div className="site-footer-bottom"><span>© {new Date().getFullYear()} Nếp Nhà · Nội thất gỗ và vải mộc cho tổ ấm của bạn</span><span className="site-footer-icons" aria-hidden="true"><Icon name="sofa" size={18} /><Icon name="armchair" size={18} /><Icon name="lamp" size={18} /><Icon name="plant" size={18} /></span></div>
   </footer>;
 }

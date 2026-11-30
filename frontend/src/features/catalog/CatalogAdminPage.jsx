@@ -16,7 +16,7 @@ function Field({ label, children, ...props }) { return <label className="ca-fiel
 function Choices({ label, items = [], value = [], onChange }) { return <fieldset className="ca-choices"><legend>{label}</legend>{items.map(i => <label key={i.id}><input type="checkbox" checked={value.includes(i.id)} onChange={() => onChange(value.includes(i.id) ? value.filter(id => id !== i.id) : [...value, i.id])} />{i.name}{!i.active && ' (đã ẩn)'}</label>)}{!items.length && <small>Thêm dữ liệu ở tab Phân loại.</small>}</fieldset>; }
 
 export default function CatalogAdminPage() {
-  const { api } = useCommerce();
+  const { api, isAdmin } = useCommerce();
   const [tab, setTab] = useState('products');
   const [options, setOptions] = useState({});
   const [list, setList] = useState(null);
@@ -83,7 +83,7 @@ export default function CatalogAdminPage() {
         {list && !list.items.length && <p className="empty-state">Chưa có sản phẩm phù hợp.</p>}{list && <Pager page={list} busy={loading} onChange={setPage} />}
       </section>
       {draft && <form className="ca-editor" ref={editor} onSubmit={save}>
-        <header className="ca-heading"><h2>{draft.id ? `Chỉnh sửa #${draft.id}` : 'Một thiết kế mới'}</h2><div>{draft.id && draft.status === 'ACTIVE' && <Link target="_blank" rel="noreferrer" to={`/products/${draft.slug}`}>Xem trang khách ↗</Link>} <button type="button" disabled={busy} onClick={() => setDraft(null)}>Đóng trình sửa</button></div></header>
+        <header className="ca-heading"><h2>{draft.id ? `Chỉnh sửa #${draft.id}` : 'Một thiết kế mới'}</h2><div>{!isAdmin && draft.id && draft.status === 'ACTIVE' && <Link target="_blank" rel="noreferrer" to={`/products/${draft.slug}`}>Xem trang khách ↗</Link>} <button type="button" disabled={busy} onClick={() => setDraft(null)}>Đóng trình sửa</button></div></header>
         <fieldset disabled={busy} className="ca-edit-fields"><section className="panel"><h3>01 / Thông tin sản phẩm</h3><div className="ca-grid">
           <Field label="Tên sản phẩm *" required maxLength={200} value={draft.name} onChange={e => patch('name', e.target.value)} onBlur={() => { if (!draft.slug) patch('slug', slugify(draft.name)); }} />
           <Field label="Đường dẫn *" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={220} value={draft.slug} onChange={e => patch('slug', e.target.value)} />

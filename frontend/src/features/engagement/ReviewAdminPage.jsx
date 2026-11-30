@@ -4,6 +4,13 @@ import { formatDate } from '../../lib/format';
 import { useCommerce } from '../../lib/session';
 import { engagementApi } from './engagementApi';
 
+const REVIEW_STATUS_LABELS = {
+  PENDING: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  HIDDEN: 'Đã ẩn',
+  REJECTED: 'Từ chối',
+};
+
 // Trang nhân viên duyệt/ẩn/từ chối và phản hồi đánh giá sản phẩm (route /admin/reviews)
 export default function ReviewAdminPage() {
   const { api } = useCommerce();
@@ -37,7 +44,7 @@ export default function ReviewAdminPage() {
         status: nextStatus,
         staffReply: replies[review.id] !== undefined ? replies[review.id] : review.staffReply,
       });
-      setNotice(`Đã cập nhật đánh giá #${review.id} sang ${nextStatus}.`);
+      setNotice(`Đã cập nhật đánh giá #${review.id} sang trạng thái ${REVIEW_STATUS_LABELS[nextStatus] || nextStatus}.`);
       setRevision(v => v + 1);
     } catch (err) {
       setError(err);
@@ -85,7 +92,7 @@ export default function ReviewAdminPage() {
                   <p className="muted small">Bởi {rev.authorName} · {formatDate(rev.createdAt)}</p>
                 </div>
                 <span className={`status-pill ${rev.status === 'APPROVED' ? 'active' : 'inactive'}`}>
-                  <span />{rev.status}
+                  <span />{REVIEW_STATUS_LABELS[rev.status] || rev.status}
                 </span>
               </div>
               {rev.title && <p><strong>{rev.title}</strong></p>}

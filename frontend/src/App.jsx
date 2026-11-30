@@ -83,7 +83,7 @@ export default function App() {
   const isStaff = session?.user?.roles?.some(role => role === 'STAFF' || role === 'ADMIN');
   async function logout() {
     setBusy(true); setError(null);
-    try { setSession(await api.logout()); navigate('/cart'); setRevision(value => value + 1); }
+    try { setSession(await api.logout()); navigate('/'); setRevision(value => value + 1); }
     catch (value) { setError(value); }
     finally { setBusy(false); }
   }
@@ -137,7 +137,7 @@ export default function App() {
         <Route path="/admin/reviews" element={<StaffPage isStaff={isStaff}><ReviewAdminPage key={session.user?.id ?? 'guest'} /></StaffPage>} />
         <Route path="/admin/dashboard" element={<StaffPage isStaff={isStaff}><DashboardAdminPage key={session.user?.id ?? 'guest'} /></StaffPage>} />
         <Route path="/" element={<StorefrontPage isAdmin={isAdmin}><HomePage /></StorefrontPage>} />
-        <Route path="*" element={isAdmin ? <Navigate to="/admin" replace /> : <section className="access-state panel"><h1>Chưa tìm thấy trang này</h1><Link to="/cart" className="button">Về giỏ hàng</Link></section>} />
+        <Route path="*" element={isAdmin ? <Navigate to="/admin" replace /> : <section className="access-state panel"><h1>Chưa tìm thấy trang này</h1><Link to="/" className="button">Về trang chủ</Link></section>} />
       </Routes>}
     </main>
     {session && !isAdmin && !location.pathname.startsWith('/admin') && <ChatWidget />}
