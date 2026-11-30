@@ -107,9 +107,9 @@ def main():
                 elif suffix == "replica":
                     assert current == reference, "Fresh imports did not produce the same SKU IDs and data"
                     checks.append("Two fresh SQL imports produce identical product/SKU IDs and business data")
-            checks.append("All imports: 50 tables, 90 products / 270 SKUs, three variants per product, UTF-8 and linked images/collections/stock")
+            checks.append("All imports: 49 tables, 90 products / 270 SKUs, three variants per product, UTF-8 and linked images/collections/stock")
             report = {"verifiedAtUtc": datetime.now(timezone.utc).isoformat(), "engine": scalar("SELECT VERSION()"),
-                "schema": "V001-V016", "products": 90, "skus": 270, "checks": checks,
+                "schema": "V001-V017", "products": 90, "skus": 270, "checks": checks,
                 "scope": "Disposable Docker MariaDB only; no user records or secrets in shared SQL."}
             if args.output:
                 args.output.parent.mkdir(parents=True, exist_ok=True)

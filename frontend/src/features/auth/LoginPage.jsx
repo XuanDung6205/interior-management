@@ -14,7 +14,7 @@ export default function LoginPage() {
   const location = useLocation();
   const requested = location.state?.returnTo;
   const registeredUsername = location.state?.registeredUsername;
-  const returnTo = typeof requested === 'string' && /^\/(?:account\/password|checkout|notifications|orders(?:\/\d+(?:\/(?:payments|returns|print))?)?|admin(?:\/(?:(?:orders(?:\/\d+(?:\/(?:refunds|aftercare|print))?)?|payments(?:\/\d+)?|refunds(?:\/\d+)?)|dashboard|content|reviews|users|operations|coupons|inventory\/(?:receipts|operations|dispatch|shipments)))?)(?:\?.*)?$/.test(requested) ? requested : '/cart';
+  const returnTo = typeof requested === 'string' && /^\/(?:account(?:\/password)?|wishlist|reviews|products\/[a-z0-9-]+|checkout|notifications|orders(?:\/\d+(?:\/(?:payments|returns|print))?)?|admin(?:\/(?:(?:orders(?:\/\d+(?:\/(?:refunds|aftercare|print))?)?|payments(?:\/\d+)?|refunds(?:\/\d+)?)|catalog|dashboard|content|reviews|users|operations|coupons|inventory\/(?:receipts|operations|dispatch|shipments)))?)(?:\?.*)?$/.test(requested) ? requested : '/cart';
   async function merge(destination) {
     try { await api.mergeCart(); navigate(destination); }
     catch (value) { setMergeError(value); }
@@ -47,7 +47,7 @@ export default function LoginPage() {
       {mergeError ? <><div className="notice">Đã đăng nhập thành công. Giỏ khách chưa gộp được; các sản phẩm vẫn được giữ lại.</div><ErrorNotice error={mergeError} /><button className="button full" disabled={busy} onClick={async () => { setBusy(true); await merge(mergeDestination || returnTo); setBusy(false); }}>Thử gộp lại</button><Link to="/cart" className="text-button block-link">Xem giỏ tài khoản để điều chỉnh</Link></> : session.authenticated ? <div className="notice">Bạn đang đăng nhập với tài khoản <strong>{session.user.username}</strong>. Có thể nhập tài khoản khác bên dưới.</div> : null}
       {!mergeError && <form onSubmit={submit} className="stack-form"><ErrorNotice error={error} /><label htmlFor="username">Tên đăng nhập</label><input id="username" name="username" autoComplete="username" defaultValue={registeredUsername || ''} required disabled={busy} aria-invalid={!!error?.fieldErrors?.username} aria-describedby={error?.fieldErrors?.username ? 'username-error' : undefined} />{error?.fieldErrors?.username && <span className="field-error" id="username-error">{error.fieldErrors.username}</span>}<label htmlFor="password">Mật khẩu</label><div className="password-field"><input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required disabled={busy} /><button type="button" className="text-button" aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} onClick={() => setShowPassword(value => !value)}><Icon name={showPassword ? 'eye-off' : 'eye'} size={20} /></button></div><p className="form-hint"><Link to="/forgot-password">Quên mật khẩu?</Link></p><button className="button full" disabled={busy}>{busy ? 'Đang đăng nhập và gộp giỏ…' : 'Đăng nhập'}<Icon name="arrow" /></button><p className="form-hint"><Icon name="shield" />Giỏ khách được tự động gộp sau khi đăng nhập.</p></form>}
       {!session.authenticated && <p className="form-hint">Chưa có tài khoản? <Link to="/register" state={{ returnTo: location.state?.returnTo }}>Đăng ký ngay</Link></p>}
-      <Link className="back-link" to="/cart">← Trở về giỏ hàng</Link>
+      <Link className="back-link" to="/">← Về trang chủ</Link>
     </div>
   </section>;
 }

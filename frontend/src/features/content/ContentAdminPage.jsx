@@ -4,6 +4,17 @@ import { formatDate, toLocalInput, toUtc } from '../../lib/format';
 import { useCommerce } from '../../lib/session';
 import { contentApi } from './contentApi';
 
+const BANNER_PLACEMENTS = {
+  HOME_HERO: 'Trang chủ — Banner chính',
+  HOME_GALLERY: 'Trang chủ — Bộ sưu tập ảnh',
+};
+
+const ARTICLE_STATUS_LABELS = {
+  DRAFT: 'Nháp',
+  PUBLISHED: 'Đã xuất bản',
+  ARCHIVED: 'Lưu trữ',
+};
+
 const emptyBanner = () => ({
   title: '', subtitle: '', imageUrl: '', mobileImageUrl: '',
   altText: '', targetUrl: '', placement: 'HOME_HERO',
@@ -37,7 +48,6 @@ export default function ContentAdminPage() {
   const [data, setData] = useState(null);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('');
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -56,19 +66,18 @@ export default function ContentAdminPage() {
     setLoading(true);
     setError(null);
     const req = tab === 'banners'
-      ? client.adminBanners(query, filter, page, controller.signal)
-      : client.adminArticles(query, filter, page, controller.signal);
+      ? client.adminBanners(query, '', page, controller.signal)
+      : client.adminArticles(query, '', page, controller.signal);
     req.then(setData)
       .catch(err => { if (err.name !== 'AbortError') setError(err); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [client, tab, query, filter, page, revision]);
+  }, [client, tab, query, page, revision]);
 
   function switchTab(next) {
     setTab(next);
     setSearch('');
     setQuery('');
-    setFilter('');
     setPage(0);
     setNotice('');
     setError(null);
@@ -176,6 +185,7 @@ export default function ContentAdminPage() {
 
   async function removeItem(id) {
     if (busy) return;
+    if (!window.confirm(tab === 'banners' ? 'Bạn có chắc muốn xóa banner này?' : 'Bạn có chắc muốn xóa bài viết này?')) return;
     setBusy(true);
     setError(null);
     setNotice('');
@@ -244,19 +254,27 @@ export default function ContentAdminPage() {
             <div className="form-field">
               <label htmlFor="bn-placement">Vị trí hiển thị</label>
               <select id="bn-placement" value={bannerForm.placement} onChange={e => setBannerForm(f => ({ ...f, placement: e.target.value }))}>
-                <option value="HOME_HERO">HOME_HERO</option>
-                <option value="HOME_GALLERY">HOME_GALLERY</option>
-                <option value="PROMO_STRIP">PROMO_STRIP</option>
+                {Object.entries(BANNER_PLACEMENTS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
               </select>
+            </div>
+            <div className="form-field wide">
+              <label htmlFor="bn-subtitle">Mô tả phụ</label>
+              <input id="bn-subtitle" value={bannerForm.subtitle} onChange={e => setBannerForm(f => ({ ...f, subtitle: e.target.value }))} placeholder="Dòng giới thiệu ngắn hiển thị trên banner" />
             </div>
             <div className="form-field wide">
               <label htmlFor="bn-image">URL ảnh chính</label>
               <input id="bn-image" required placeholder="/images/home-hero.jpg" value={bannerForm.imageUrl} onChange={e => setBannerForm(f => ({ ...f, imageUrl: e.target.value }))} />
               {fields.imageUrl && <span className="field-error">{fields.imageUrl}</span>}
             </div>
+            <div className="form-field wide">
+              <label htmlFor="bn-alt">Văn bản thay thế ảnh (Alt)</label>
+              <input id="bn-alt" value={bannerForm.altText} onChange={e => setBannerForm(f => ({ ...f, altText: e.target.value }))} placeholder="Mô tả nội dung hình ảnh" />
+            </div>
             <div className="form-field">
               <label htmlFor="bn-target">Liên kết đích</label>
-              <input id="bn-target" placeholder="/articles hoặc /cart#catalog" value={bannerForm.targetUrl} onChange={e => setBannerForm(f => ({ ...f, targetUrl: e.target.value }))} />
+              <input id="bn-target" placeholder="/articles hoặc /sale" value={bannerForm.targetUrl} onChange={e => setBannerForm(f => ({ ...f, targetUrl: e.target.value }))} />
               {fields.targetUrl && <span className="field-error">{fields.targetUrl}</span>}
             </div>
             <div className="form-field">
@@ -375,10 +393,10 @@ export default function ContentAdminPage() {
               {data.items.map(item => (
                 <tr key={item.id}>
                   <td><strong>{item.title}</strong></td>
-                  <td>{tab === 'banners' ? item.placement : item.slug}</td>
+                  <td>{tab === 'banners' ? (BANNER_PLACEMENTS[item.placement] || item.placement) : item.slug}</td>
                   <td>
                     <span className={`status-pill ${(tab === 'banners' ? item.isActive : item.status === 'PUBLISHED') ? 'active' : 'inactive'}`}>
-                      <span />{tab === 'banners' ? (item.isActive ? 'Đang bật' : 'Đã tắt') : item.status}
+                      <span />{tab === 'banners' ? (item.isActive ? 'Đang bật' : 'Đã tắt') : (ARTICLE_STATUS_LABELS[item.status] || item.status)}
                     </span>
                   </td>
                   <td>{item.updatedAt ? formatDate(item.updatedAt) : '—'}</td>
