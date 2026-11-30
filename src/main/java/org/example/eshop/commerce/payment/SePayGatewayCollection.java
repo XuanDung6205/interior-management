@@ -1,6 +1,7 @@
 package org.example.eshop.commerce.payment;
 
 import org.example.eshop.commerce.common.CommerceException;
+import org.example.eshop.commerce.order.OrderCancellationService;
 import org.example.eshop.commerce.order.OrderStore;
 import org.example.eshop.commerce.port.OrderAuditPort;
 import org.springframework.stereotype.Service;
@@ -10,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
@@ -24,12 +26,44 @@ public class SePayGatewayCollection {
     private final OrderAuditPort audit;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final OrderCancellationService cancellation;
 
-    public SePayGatewayCollection(OrderStore store, OrderAuditPort audit, ObjectMapper mapper, Clock clock) {
+    public SePayGatewayCollection(OrderStore store, OrderAuditPort audit, ObjectMapper mapper, Clock clock, OrderCancellationService cancellation) {
+        this.cancellation = cancellation;
         this.store = store;
         this.audit = audit;
         this.mapper = mapper;
         this.clock = clock;
+    }
+
+    /**
+     * Cancels an unconfirmed order whose only online payment passed its deadline. The caller must have just heard from
+     * SePay that nothing was paid; money that still arrives later is recorded by {@link #record} with a pending refund.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public boolean expire(long payment) {
+        long orderId = store.jdbc().queryForObject("SELECT order_id FROM payments WHERE id=? AND provider=?", Long.class, payment, SePayGatewaySettings.PROVIDER);
+        var owners = store.jdbc().query("SELECT user_id FROM orders WHERE id=?", (rs, n) -> (Long) rs.getObject(1), orderId);
+        if (owners.isEmpty() || owners.get(0) == null) return false;
+        store.jdbc().queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE", Long.class, owners.get(0));
+        var order = store.find(orderId, true);
+        if (!"PENDING_CONFIRMATION".equals(order.get("status")) || store.dispatched(orderId)
+                || store.jdbc().queryForObject("SELECT COUNT(*) FROM orders WHERE id=? AND confirmed_at IS NOT NULL", Integer.class, orderId) > 0)
+            return false;
+        var coupon = store.jdbc().query("SELECT coupon_id FROM orders WHERE id=? AND coupon_id IS NOT NULL", (rs, n) -> rs.getLong(1), orderId);
+        if (!coupon.isEmpty()) store.jdbc().queryForObject("SELECT id FROM coupons WHERE id=? FOR UPDATE", Long.class, coupon.get(0));
+        var payments = store.rows("SELECT id,status,expires_at AS expiresAt FROM payments WHERE order_id=? ORDER BY id FOR UPDATE", orderId);
+        // Only a single active attempt is covered by SePay's answer; anything else is left for staff.
+        if (payments.size() != 1) return false;
+        var only = payments.get(0);
+        if (((Number) only.get("id")).longValue() != payment || !"PENDING".equals(only.get("status")) || only.get("expiresAt") == null
+                || Instant.parse(only.get("expiresAt").toString()).isAfter(clock.instant()))
+            return false;
+        if (store.jdbc().queryForObject("SELECT COUNT(*) FROM refunds WHERE order_id=? AND status IN ('PENDING','SUCCEEDED')", Integer.class, orderId) > 0
+                || store.jdbc().queryForObject("SELECT COUNT(*) FROM payment_events WHERE payment_id=?", Integer.class, payment) > 0)
+            return false;
+        cancellation.cancelExpiredLocked(orderId, "Đơn thanh toán online hết thời hạn; SePay Sandbox không ghi nhận giao dịch.");
+        return true;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

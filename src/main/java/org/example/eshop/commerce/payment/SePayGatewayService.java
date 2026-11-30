@@ -35,16 +35,27 @@ public class SePayGatewayService {
     }
 
     public SePayGatewayCollection.Result verify(long payment) {
+        return check(payment).result();
+    }
+
+    /** {@code unpaid} is true only when SePay answered and shows neither a captured order nor an approved payment. */
+    private record Check(SePayGatewayCollection.Result result, boolean unpaid) {}
+
+    private Check check(long payment) {
         settings.requireEnabled();
         var rows = store.rows("SELECT p.status,o.order_number AS orderNumber FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.provider=?",
                 payment, SePayGatewaySettings.PROVIDER);
         if (rows.isEmpty()) throw CommerceException.conflict("ONLINE_PAYMENT_REQUIRED", "Khoản thanh toán không phải thanh toán online qua SePay.");
-        if ("SUCCEEDED".equals(rows.get(0).get("status"))) return SePayGatewayCollection.Result.CONFIRMED;
+        if ("SUCCEEDED".equals(rows.get(0).get("status"))) return new Check(SePayGatewayCollection.Result.CONFIRMED, false);
         try {
-            var found = client.order(SePayGatewayPayments.invoice(rows.get(0).get("orderNumber").toString(), payment));
+            String invoice = SePayGatewayPayments.invoice(rows.get(0).get("orderNumber").toString(), payment);
+            var found = client.order(invoice);
             var result = found.map(order -> collection.record(payment, order)).orElse(SePayGatewayCollection.Result.PENDING);
             checked(payment, result.name(), result == SePayGatewayCollection.Result.MISMATCH);
-            return result;
+            boolean unpaid = result == SePayGatewayCollection.Result.PENDING && found.map(order -> invoice.equals(order.invoice())
+                    && !"CAPTURED".equals(order.status())
+                    && order.transactions().stream().noneMatch(t -> "PAYMENT".equals(t.type()) && "APPROVED".equals(t.status()))).orElse(true);
+            return new Check(result, unpaid);
         } catch (RuntimeException failure) {
             checked(payment, "API_OR_PROCESSING_ERROR", true);
             throw failure;
@@ -59,10 +70,13 @@ public class SePayGatewayService {
                 now(), result, attempts, now().plusSeconds(delay), payment);
     }
 
-    /** Pending gateway payments, plus recently cancelled orders whose money may still arrive. */
+    /**
+     * Pending gateway payments, plus recently cancelled orders whose money may still arrive. An overdue unpaid order is
+     * cancelled here, right after SePay's negative answer; a manual check never cancels anything.
+     */
     public Map<String, Object> runBatch() {
         var stats = new LinkedHashMap<String, Object>();
-        int scanned = 0, confirmed = 0, failed = 0;
+        int scanned = 0, confirmed = 0, expired = 0, failed = 0;
         if (settings.enabled()) {
             var at = now();
             List<Map<String, Object>> due = store.rows("SELECT p.id FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.provider=? AND (p.sepay_next_check_at IS NULL OR p.sepay_next_check_at<=?) AND ((p.status='PENDING' AND o.status<>'CANCELLED') OR (o.status='CANCELLED' AND p.status IN ('PENDING','CANCELLED','EXPIRED') AND o.cancelled_at>=?)) ORDER BY COALESCE(p.sepay_next_check_at,p.created_at),p.id LIMIT ?",
@@ -70,7 +84,10 @@ public class SePayGatewayService {
             for (var row : due) {
                 scanned++;
                 try {
-                    if (verify(((Number) row.get("id")).longValue()) == SePayGatewayCollection.Result.CONFIRMED) confirmed++;
+                    long payment = ((Number) row.get("id")).longValue();
+                    var check = check(payment);
+                    if (check.result() == SePayGatewayCollection.Result.CONFIRMED) confirmed++;
+                    else if (check.unpaid() && collection.expire(payment)) expired++;
                 } catch (RuntimeException ignored) {
                     failed++;
                 }
@@ -78,6 +95,7 @@ public class SePayGatewayService {
         }
         stats.put("scanned", scanned);
         stats.put("confirmed", confirmed);
+        stats.put("expired", expired);
         stats.put("failed", failed);
         return stats;
     }

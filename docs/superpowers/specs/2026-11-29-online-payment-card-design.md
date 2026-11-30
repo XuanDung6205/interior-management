@@ -89,8 +89,9 @@ demo xác nhận tay. Người dùng muốn còn đúng hai cách trả tiền:
   `PAYMENT` `APPROVED`. Chống ghi lặp bằng `payment_events` theo id giao dịch.
   Ghi audit và thông báo như luồng QR.
 - Tiền đến sau khi đơn đã hủy: ghi nhận thu và tạo yêu cầu hoàn, đơn vẫn hủy.
-- Hoàn tiền online: nhân viên hoàn trên trang SePay rồi xác nhận bằng chứng từ,
-  theo luồng hoàn thủ công hiện có.
+- Hoàn tiền online: theo luồng hoàn thủ công hiện có (nhân viên xác nhận bằng chứng
+  từ, web không gọi SePay). Chốt ngày 30/11/2026: không thấy API hoàn tiền của cổng
+  trong tài liệu; chỉ có void giao dịch thẻ và cancel đơn QR chưa thu, không tích hợp.
 - Cấu hình: `SEPAY_PG_ENABLED` (mặc định tắt), `SEPAY_PG_MERCHANT_ID`,
   `SEPAY_PG_SECRET_KEY`; `scripts/sepay_sandbox.py` nạp thêm file `.env.sepaypg.local`.
 - Không làm trong đợt này: endpoint nhận IPN.

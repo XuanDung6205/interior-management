@@ -29,9 +29,30 @@ chuyển khoản bằng app ngân hàng thật.
    khách và nhân viên, và tác vụ nền kiểm tra mỗi phút.
 6. Chạy ở `localhost` thì không gửi địa chỉ quay về (tường lửa SePay chặn); sau khi trả
    xong, quay lại thẻ của web. Chỉ đặt `SEPAY_PG_RETURN_URL` khi web có địa chỉ https công khai.
-7. Tiền về sau khi đơn đã hủy: khoản thu vẫn được ghi và tạo một yêu cầu hoàn đang chờ;
-   nhân viên hoàn trên trang SePay rồi xác nhận bằng chứng từ như luồng hoàn thủ công.
-   Đợt này chưa nhận IPN và chưa hoàn qua API cổng.
+7. Đơn online chưa trả có hạn **30 phút** (`ONLINE_PAYMENT_TTL_SECONDS`, 60–86400 giây). Quá
+   hạn, tác vụ nền hỏi SePay; chỉ khi SePay trả lời rõ là chưa thu (chưa có đơn, hoặc đơn
+   chưa `CAPTURED` và không có giao dịch `APPROVED`) thì đơn mới bị hủy, hàng và lượt ưu đãi
+   được trả lại, khoản thu thành `EXPIRED`. API lỗi hoặc kết quả không khớp thì giữ nguyên.
+   Đơn đã được nhân viên xác nhận không tự hủy và vẫn trả được. Nút **Kiểm tra với SePay**
+   không hủy đơn. Đơn online tạo trước thay đổi này không có hạn. Cần bật tác vụ nền
+   (`COMMERCE_JOBS_ENABLED`); mỗi phút kiểm tra tối đa 5 khoản.
+8. Tiền về sau khi đơn đã hủy: khoản thu vẫn được ghi và tạo một yêu cầu hoàn đang chờ.
+
+### Hoàn tiền đơn online
+
+Hoàn tiền làm **thủ công**: web chỉ ghi nhận chứng từ, **không** gọi SePay và không có
+tiền nào được trả lại qua cổng. Khi demo trên Sandbox, dùng mã chứng từ giả.
+
+1. Yêu cầu hoàn được tạo khi hủy đơn đã thu, khi tiền về sau lúc hủy, hoặc do admin lập
+   (hoàn một phần) ở trang đối chiếu hoàn tiền của đơn.
+2. Admin vào **Quản trị → Hoàn tiền**, mở yêu cầu, nhập **Tham chiếu hoàn tiền**, tick xác
+   nhận đã đối chiếu, bấm **Kiểm tra chứng từ hoàn** rồi **Xác nhận đã hoàn tiền**.
+
+Về phía SePay (tra ngày 30/11/2026): tài liệu SDK cổng thanh toán chỉ có `voidTransaction`
+(hủy giao dịch thẻ) và `cancel` (hủy đơn QR); không thấy hàm hoàn tiền. SePay CLI mô tả
+void là trước khi quyết toán và cancel là cho đơn chưa thu. Gọi void trên hai đơn Sandbox
+của ngày trước đó nhận lỗi 500; chưa thử với giao dịch thẻ mới. Chưa kiểm tra trang quản
+trị SePay có chức năng hoàn hay không. Web chưa tích hợp void, cancel và chưa nhận IPN.
 
 ## Chuẩn bị
 

@@ -1,6 +1,7 @@
 package org.example.eshop.commerce.payment;
 
 import org.example.eshop.commerce.order.OrderStore;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -15,16 +16,22 @@ public class SePayGatewayPayments {
     private final OrderStore store;
     private final SePayGatewaySettings settings;
 
-    public SePayGatewayPayments(OrderStore store, SePayGatewaySettings settings) {
+    private final int ttlSeconds;
+
+    public SePayGatewayPayments(OrderStore store, SePayGatewaySettings settings,
+            @Value("${commerce.payments.sepay-pg.payment-ttl-seconds:1800}") int ttlSeconds) {
+        if (ttlSeconds < 60 || ttlSeconds > 86400)
+            throw new IllegalStateException("Online payment TTL must be 60..86400 seconds.");
         this.store = store;
         this.settings = settings;
+        this.ttlSeconds = ttlSeconds;
     }
 
     /** Caller owns the order transaction. */
     public long insert(long order, BigDecimal amount, String key, LocalDateTime now) {
         settings.validateAmount(amount);
-        return store.insert("INSERT INTO payments(order_id,method,provider,idempotency_key,amount,currency,status,sepay_next_check_at,created_at,updated_at) VALUES(?,'GATEWAY',?,?,?,'VND','PENDING',?,?,?)",
-                order, SePayGatewaySettings.PROVIDER, key, amount, now.plusSeconds(60), now, now);
+        return store.insert("INSERT INTO payments(order_id,method,provider,idempotency_key,amount,currency,status,expires_at,sepay_next_check_at,created_at,updated_at) VALUES(?,'GATEWAY',?,?,?,'VND','PENDING',?,?,?,?)",
+                order, SePayGatewaySettings.PROVIDER, key, amount, now.plusSeconds(ttlSeconds), now.plusSeconds(60), now, now);
     }
 
     /** Order numbers are random, so invoices never collide between databases sharing one sandbox merchant. */
