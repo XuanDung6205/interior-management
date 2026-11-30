@@ -33,7 +33,7 @@ public class PasswordResetService {
     public PasswordResetService(PasswordResetTokenStore tokens, EmailService emails,
                                 NamedParameterJdbcTemplate jdbc, PasswordEncoder passwordEncoder,
                                 ObjectMapper mapper, Clock clock,
-                                @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
+                                @Value("${app.base-url:http://127.0.0.1:5173}") String frontendUrl) {
         this.tokens = tokens;
         this.emails = emails;
         this.jdbc = jdbc;

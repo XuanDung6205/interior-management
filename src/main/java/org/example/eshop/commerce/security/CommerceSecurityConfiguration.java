@@ -42,7 +42,7 @@ public class CommerceSecurityConfiguration {
         encoder.setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder());
         return encoder;
     }
-    @Bean SecurityFilterChain commerceSecurity(HttpSecurity http,UserDirectory users,UserDetailsService commerceUserDetailsService,PasswordEncoder commercePasswordEncoder,ObjectMapper mapper,ObjectProvider<GoogleLoginSuccessHandler> googleLoginHandlers,OAuth2AuthorizedClientRepository authorizedClients,@org.springframework.beans.factory.annotation.Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) throws Exception {
+    @Bean SecurityFilterChain commerceSecurity(HttpSecurity http,UserDirectory users,UserDetailsService commerceUserDetailsService,PasswordEncoder commercePasswordEncoder,ObjectMapper mapper,ObjectProvider<GoogleLoginSuccessHandler> googleLoginHandlers,OAuth2AuthorizedClientRepository authorizedClients,@org.springframework.beans.factory.annotation.Value("${app.frontend-url:http://127.0.0.1:5173}") String frontendUrl) throws Exception {
         var provider=new DaoAuthenticationProvider(commerceUserDetailsService);
         provider.setPasswordEncoder(commercePasswordEncoder);
         http.authenticationProvider(provider)

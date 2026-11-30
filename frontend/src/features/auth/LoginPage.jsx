@@ -50,11 +50,9 @@ export default function LoginPage() {
     if (oauthResult === 'success') {
       if (!session?.authenticated) return;
       oauthHandled.current = true;
-      let destination = returnTo;
+      let destination = '/';
       try {
-        const saved = window.sessionStorage.getItem('commerceGoogleReturnTo');
         window.sessionStorage.removeItem('commerceGoogleReturnTo');
-        if (allowedReturnTo(saved)) destination = saved;
       } catch { /* Private browsing may disable sessionStorage. */ }
       const roles = session.user?.roles || [];
       const hasStaffAccess = roles.includes('ADMIN') || roles.includes('STAFF');

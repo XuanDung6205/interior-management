@@ -11,11 +11,11 @@ Google login uses Spring Security's OpenID Connect authorization-code flow. The 
 GOOGLE_OAUTH_ENABLED=true
 GOOGLE_CLIENT_ID=your-client-id
 GOOGLE_CLIENT_SECRET=your-client-secret
-APP_BASE_URL=http://127.0.0.1:5173
+APP_FRONTEND_URL=http://127.0.0.1:5173
 ```
 
 For the default Vite development setup, the callback is derived from the request host. Set `GOOGLE_REDIRECT_URI` only when the externally registered callback differs. For the Docker Compose app, the default callback is `http://127.0.0.1:8080/login/oauth2/code/google`.
 
-For deployment, register the HTTPS site origin and callback, set `APP_BASE_URL` to the public frontend origin, and configure `GOOGLE_REDIRECT_URI` to the exact public callback URI. Keep the client secret on the server; never put it in a `VITE_` variable.
+For deployment, register the HTTPS site origin and callback, set `APP_FRONTEND_URL` to the public frontend origin, and configure `GOOGLE_REDIRECT_URI` to the exact public callback URI. Keep the client secret on the server; never put it in a `VITE_` variable.
 
 Google identities whose verified email already belongs to a local account are refused with an account-conflict message. Users must first sign in locally; email equality alone never links accounts.
