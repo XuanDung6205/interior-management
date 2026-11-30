@@ -147,6 +147,27 @@ Sau bước 4, mọi máy đều có sẵn **50 bảng (`V001`–`V016`)** cùng
 
 ---
 
+## 6b. Đơn hàng mẫu cho cả nhóm (tùy chọn)
+
+Đơn bạn tự bấm khi test chỉ nằm trên máy bạn. Để máy nào cũng có cùng bộ đơn mẫu, làm sau bước 4:
+
+1. Trong `.env` có `DEMO_PASSWORD` đúng với mật khẩu của tài khoản demo (đã chạy `db-init init` hoặc `db-init seed` với giá trị đó).
+2. Chạy web (bước 5), rồi mở terminal khác tại thư mục dự án:
+
+   ```powershell
+   python scripts/seed_demo_orders.py --base-url http://127.0.0.1:8080
+   ```
+
+Script đăng nhập `customer` và `admin`, tạo qua chính web (nên tồn kho và tiền luôn khớp) **7 đơn COD**: chờ xác nhận,
+đã xác nhận, đang giao, hoàn thành kèm đánh giá đã duyệt, trả một phần đã hoàn 100.000đ, đã thu rồi hủy (chờ hoàn),
+khách tự hủy; thêm 3 sản phẩm yêu thích. Mọi chứng từ đều là giả.
+
+- Chạy lại an toàn: mỗi đơn có dấu `[DEMO:…]` trong ghi chú, đã có thì bỏ qua. Nếu script dừng giữa chừng, đơn đang làm dở
+  được giữ nguyên và không được làm tiếp.
+- Đơn "chờ xác nhận" tự hết hạn sau 24 giờ như mọi đơn COD.
+- Chưa có đơn thanh toán online mẫu (cần khóa cổng SePay riêng).
+- Script chỉ gửi tới `localhost`/`127.0.0.1` và chỉ chạy với database demo hoặc test.
+
 ## 7. Reset toàn bộ dữ liệu về sạch ban đầu (trước buổi demo/bảo vệ)
 
 Nếu muốn xóa sạch đơn hàng/dữ liệu thử nghiệm để 5 máy trở về trạng thái ban đầu giống nhau 100%:
