@@ -40,6 +40,7 @@ class SePayGatewayIntegrationTest {
     @Autowired ObjectMapper mapper;
     @Autowired WebApplicationContext context;
     @MockitoBean SePayGatewayClient client;
+    @Autowired org.example.eshop.commerce.payment.SePayGatewayService gateway;
     MockMvc mvc;
     final CommercePrincipal admin=new CommercePrincipal(101L,"admin","Admin",null,Set.of("ADMIN"));
     final CommercePrincipal customer=new CommercePrincipal(102L,"customer","Customer",null,Set.of("CUSTOMER"));
@@ -169,5 +170,87 @@ class SePayGatewayIntegrationTest {
         long cod=order(customer,"COD"),p=payment(cod);
         assertEquals("ONLINE_PAYMENT_REQUIRED",verify(cod,p,customer,409).get("code").asText());
         verifyNoInteractions(client);
+    }
+
+    /** Moves a payment past its deadline and makes it due for the next background check. */
+    void overdue(long p){db.update("UPDATE payments SET expires_at=TIMESTAMPADD(MINUTE,-1,UTC_TIMESTAMP(6)),sepay_next_check_at=NULL WHERE id=?",p);}
+    String orderStatus(long order){return db.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order);}
+    int reserved(){return count("SELECT COALESCE(SUM(reserved_quantity),0) FROM inventory_balances WHERE variant_id=1001");}
+
+    @Test void newOnlinePaymentGetsAThirtyMinuteDeadline()throws Exception{
+        long order=order(customer,"ONLINE"),p=payment(order);
+        assertEquals(1800,count("SELECT TIMESTAMPDIFF(SECOND,created_at,expires_at) FROM payments WHERE id=?",p));
+        var summary=json(mvc.perform(get("/api/orders/"+order+"/payments").with(user(customer))).andExpect(status().isOk()).andReturn());
+        assertFalse(summary.at("/items/0/expiresAt").isNull());
+        assertTrue(summary.at("/items/0/gateway/payable").asBoolean());
+    }
+
+    @Test void jobCancelsAnOverdueOnlineOrderOnlyWhenSePayShowsNoPayment()throws Exception{
+        long none=order(customer,"ONLINE"),unopened=payment(none),opened=order(customer,"ONLINE"),abandoned=payment(opened);
+        overdue(unopened);overdue(abandoned);
+        String openedInvoice=invoice(opened,abandoned);BigDecimal amount=amount(abandoned);
+        when(client.order(anyString())).thenAnswer(call->openedInvoice.equals(call.getArgument(0))
+                ?Optional.of(new GatewayOrder(openedInvoice,"AUTHENTICATION_NOT_NEEDED",amount,"VND",List.of())):Optional.empty());
+        assertTrue(reserved()>0);
+
+        assertEquals(2,gateway.runBatch().get("expired"));
+
+        for(long id:List.of(none,opened))assertEquals("CANCELLED",orderStatus(id));
+        assertEquals("EXPIRED",paymentStatus(unopened));assertEquals("EXPIRED",paymentStatus(abandoned));
+        assertEquals(0,reserved());
+        assertEquals(2,count("SELECT COUNT(*) FROM audit_logs WHERE action='ORDER_EXPIRED'"));
+        assertEquals(0,count("SELECT COUNT(*) FROM refunds"));
+        assertEquals(0,gateway.runBatch().get("expired"));
+        assertEquals(2,count("SELECT COUNT(*) FROM order_status_history WHERE to_status='CANCELLED'"));
+    }
+
+    @Test void jobKeepsTheOrderWithoutAClearNegativeAnswerFromSePay()throws Exception{
+        long order=order(customer,"ONLINE"),p=payment(order);BigDecimal amount=amount(p);String invoice=invoice(order,p);
+        when(client.order(anyString())).thenReturn(Optional.empty());
+        db.update("UPDATE payments SET sepay_next_check_at=NULL WHERE id=?",p);
+        assertEquals(0,gateway.runBatch().get("expired"),"deadline not reached");
+
+        overdue(p);
+        when(client.order(anyString())).thenThrow(CommerceException.conflict("ONLINE_API_UNAVAILABLE","down"));
+        assertEquals(0,gateway.runBatch().get("expired"),"API error");
+
+        overdue(p);reset(client);
+        when(client.order(anyString())).thenReturn(Optional.of(captured(invoice,amount.subtract(BigDecimal.ONE),"CARD")));
+        assertEquals(0,gateway.runBatch().get("expired"),"mismatching capture");
+
+        overdue(p);
+        when(client.order(anyString())).thenReturn(Optional.of(new GatewayOrder(invoice,"PENDING",amount,"VND",captured(invoice,amount,"CARD").transactions())));
+        assertEquals(0,gateway.runBatch().get("expired"),"approved transaction still settling");
+
+        assertEquals("PENDING_CONFIRMATION",orderStatus(order));assertEquals("PENDING",paymentStatus(p));
+
+        overdue(p);
+        when(client.order(anyString())).thenReturn(Optional.of(captured(invoice,amount,"CARD")));
+        var stats=gateway.runBatch();
+        assertEquals(1,stats.get("confirmed"));assertEquals(0,stats.get("expired"));
+        assertEquals("PENDING_CONFIRMATION",orderStatus(order));assertEquals("SUCCEEDED",paymentStatus(p));
+    }
+
+    @Test void confirmingAnUnpaidOnlineOrderKeepsItPayableAndNeverExpiresIt()throws Exception{
+        long order=order(customer,"ONLINE"),p=payment(order);
+        mvc.perform(post("/api/admin/orders/"+order+"/transitions").with(user(admin)).with(csrf()).contentType("application/json")
+                .content("{\"fromStatus\":\"PENDING_CONFIRMATION\",\"toStatus\":\"CONFIRMED\",\"note\":\"Giữ đơn cho khách\"}")).andExpect(status().isOk());
+        assertEquals(1,count("SELECT COUNT(*) FROM payments WHERE id=? AND expires_at IS NULL",p));
+        db.update("UPDATE payments SET sepay_next_check_at=NULL WHERE id=?",p);
+        when(client.order(anyString())).thenReturn(Optional.empty());
+        assertEquals(0,gateway.runBatch().get("expired"));
+        assertEquals("CONFIRMED",orderStatus(order));assertEquals("PENDING",paymentStatus(p));
+    }
+
+    @Test void moneyArrivingAfterExpiryIsRecordedWithOnePendingRefund()throws Exception{
+        long order=order(customer,"ONLINE"),p=payment(order);overdue(p);
+        when(client.order(anyString())).thenReturn(Optional.empty());
+        assertEquals(1,gateway.runBatch().get("expired"));
+        assertEquals(409,form(order,p,customer,"CARD").getResponse().getStatus());
+        when(client.order(anyString())).thenReturn(Optional.of(captured(invoice(order,p),amount(p),"BANK_TRANSFER")));
+        db.update("UPDATE payments SET sepay_next_check_at=NULL WHERE id=?",p);
+        assertEquals(1,gateway.runBatch().get("confirmed"));
+        assertEquals("CANCELLED",orderStatus(order));assertEquals("SUCCEEDED",paymentStatus(p));
+        assertEquals(1,count("SELECT COUNT(*) FROM refunds WHERE payment_id=? AND status='PENDING'",p));
     }
 }

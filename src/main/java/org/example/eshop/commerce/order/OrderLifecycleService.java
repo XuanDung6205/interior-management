@@ -34,6 +34,8 @@ public class OrderLifecycleService {
         }
         store.jdbc().update("UPDATE orders SET status=?,confirmed_at=CASE WHEN ?='CONFIRMED' THEN COALESCE(confirmed_at,?) ELSE confirmed_at END,completed_at=CASE WHEN ?='COMPLETED' THEN COALESCE(completed_at,?) ELSE completed_at END,updated_at=? WHERE id=?",to,to,now,to,now,now,id);
         if("CONFIRMED".equals(to))store.jdbc().update("UPDATE orders SET confirmation_expires_at=NULL,expiry_retry_after=NULL WHERE id=?",id);
+        // A confirmed order is no longer auto-cancelled, so its unpaid online payment must stay payable.
+        if("CONFIRMED".equals(to))store.jdbc().update("UPDATE payments SET expires_at=NULL,updated_at=? WHERE order_id=? AND provider=? AND status='PENDING'",now,id,org.example.eshop.commerce.payment.SePayGatewaySettings.PROVIDER);
         store.insert("INSERT INTO order_status_history(order_id,from_status,to_status,changed_by,note,changed_at) VALUES(?,?,?,?,?,?)",id,from,to,actor,note,now);
         audit.append(actor,id,"ORDER_STATUS_CHANGED",Map.of("status",from),Map.of("status",to));
         return queries.detail(id);

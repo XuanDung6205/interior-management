@@ -118,7 +118,7 @@ Demo mất phản hồi: chặn/mất response ở trình duyệt sau request, t
 
 ## 5. Demo expiry và vận hành thông báo
 
-COD mới tổng >0, chưa xác nhận và chưa có bằng chứng giao/thu/hoàn mới đủ điều kiện hết hạn. Đơn cũ deadline NULL, đơn 0đ, BANK_TRANSFER/gateway/mixed payment không bị job tự hủy. Chuyển BANK_TRANSFER retry xóa deadline COD cũ. Browser chỉ hiển thị deadline, không quyết định giải phóng hàng.
+COD mới tổng >0, chưa xác nhận và chưa có bằng chứng giao/thu/hoàn mới đủ điều kiện hết hạn. Đơn cũ deadline NULL, đơn 0đ, BANK_TRANSFER và mixed payment không bị job COD tự hủy. Đơn thanh toán online (cổng SePay) có hạn riêng, do tác vụ cổng hủy sau khi hỏi SePay; xem [SEPAY_SANDBOX.md](SEPAY_SANDBOX.md#thanh-toán-online-qua-cổng-sepay-sandbox). Chuyển BANK_TRANSFER retry xóa deadline COD cũ. Browser chỉ hiển thị deadline, không quyết định giải phóng hàng.
 
 Trong demo thường ngày dùng TTL 24 giờ đã chọn. Không sửa timestamp bằng SQL hoặc cung cấp endpoint force/backdate. Để minh họa trực tiếp trên **DB demo mới** có thể khởi động runtime riêng với TTL hợp lệ tối thiểu 60 giây trước khi tạo đơn COD mới; công bố rõ đây là cấu hình demo khác 24 giờ, sau đó khôi phục 86400. Đợi deadline rồi bấm chạy expiry trong `/admin/operations`; job vẫn recheck đủ chính sách. Integration dùng Clock injection cho expiry/race/rollback, không dùng sleep 24 giờ hay seed để giả E2E.
 
