@@ -134,7 +134,8 @@ public class PasswordResetService {
         if (foundTokens.isEmpty() || foundTokens.get(0).consumedAt() != null
                 || !foundTokens.get(0).expiresAt().isAfter(now)) throw invalidToken();
 
-        jdbc.update("UPDATE users SET password_hash=:passwordHash,updated_at=:updatedAt WHERE id=:userId",
+        jdbc.update("UPDATE user_authentications SET password_hash=:passwordHash,updated_at=:updatedAt " +
+                        "WHERE user_id=:userId AND provider='LOCAL'",
                 Map.of("passwordHash", passwordEncoder.encode(newPassword), "updatedAt", now, "userId", userId));
         jdbc.update("""
                         UPDATE password_reset_tokens SET consumed_at=:now

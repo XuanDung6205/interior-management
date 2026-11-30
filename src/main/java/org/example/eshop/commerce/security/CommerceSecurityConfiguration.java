@@ -16,12 +16,17 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 @Configuration
 public class CommerceSecurityConfiguration {
+    @Bean OAuth2AuthorizedClientRepository commerceAuthorizedClientRepository() {
+        return new DiscardingOAuth2AuthorizedClientRepository();
+    }
     private static void json(ObjectMapper mapper,HttpServletResponse response,int status,Object body) throws IOException {
         response.setStatus(status); response.setContentType("application/json"); mapper.writeValue(response.getOutputStream(),body);
     }
@@ -37,7 +42,7 @@ public class CommerceSecurityConfiguration {
         encoder.setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder());
         return encoder;
     }
-    @Bean SecurityFilterChain commerceSecurity(HttpSecurity http,UserDirectory users,UserDetailsService commerceUserDetailsService,PasswordEncoder commercePasswordEncoder,ObjectMapper mapper) throws Exception {
+    @Bean SecurityFilterChain commerceSecurity(HttpSecurity http,UserDirectory users,UserDetailsService commerceUserDetailsService,PasswordEncoder commercePasswordEncoder,ObjectMapper mapper,ObjectProvider<GoogleLoginSuccessHandler> googleLoginHandlers,OAuth2AuthorizedClientRepository authorizedClients,@org.springframework.beans.factory.annotation.Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) throws Exception {
         var provider=new DaoAuthenticationProvider(commerceUserDetailsService);
         provider.setPasswordEncoder(commercePasswordEncoder);
         http.authenticationProvider(provider)
@@ -57,6 +62,19 @@ public class CommerceSecurityConfiguration {
                 .logoutSuccessHandler((request,response,authentication) -> json(mapper,response,200,SessionController.sessionView(null))))
             .requestCache(cache -> cache.disable())
             .addFilterBefore(new SessionRefreshFilter(users,mapper),AuthorizationFilter.class);
+        GoogleLoginSuccessHandler googleHandler = googleLoginHandlers.getIfAvailable();
+        if (googleHandler != null && isGoogleEnabled()) {
+            http.oauth2Login(oauth -> oauth
+                    .successHandler(googleHandler)
+                    .authorizedClientRepository(authorizedClients)
+                    .failureHandler((request,response,error) -> response.sendRedirect(
+                            frontendUrl.replaceAll("/+$", "") + "/login?oauth=failed")));
+        }
         return http.build();
     }
+
+    @org.springframework.beans.factory.annotation.Value("${app.google.enabled:false}")
+    private boolean googleEnabled;
+
+    private boolean isGoogleEnabled() { return googleEnabled; }
 }

@@ -76,7 +76,7 @@ class RegistrationIntegrationTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.username").value(username))
                 .andExpect(jsonPath("$.email").value(email)).andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
-        String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE username=?", String.class, username);
+        String hash = jdbc.queryForObject("SELECT a.password_hash FROM user_authentications a JOIN users u ON u.id=a.user_id WHERE u.username=? AND a.provider='LOCAL'", String.class, username);
         assertNotEquals("secret-pass-123", hash);
         assertTrue(hash.startsWith("{bcrypt}"));
         List<String> roles = jdbc.queryForList("SELECT r.code FROM user_roles ur JOIN roles r ON r.id=ur.role_id JOIN users u ON u.id=ur.user_id WHERE u.username=?", String.class, username);
@@ -85,6 +85,9 @@ class RegistrationIntegrationTest {
                         .param("username", username).param("password", "secret-pass-123"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.authenticated").value(true))
                 .andExpect(jsonPath("$.user.roles[0]").value("CUSTOMER")).andReturn();
+        mvc.perform(post("/api/session/login").with(csrf())
+                        .param("username", email).param("password", "secret-pass-123"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.authenticated").value(true));
         var session = (org.springframework.mock.web.MockHttpSession) login.getRequest().getSession();
         mvc.perform(get("/api/account/profile").session(session))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email))

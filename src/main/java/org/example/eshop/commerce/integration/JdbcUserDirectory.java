@@ -16,9 +16,13 @@ public class JdbcUserDirectory implements UserDirectory {
     private final NamedParameterJdbcTemplate jdbc;
     public JdbcUserDirectory(NamedParameterJdbcTemplate jdbc) { this.jdbc=jdbc; }
     @Override public Optional<CommerceUserAccount> findByUsername(String username) {
-        var rows=jdbc.query("SELECT id,username,full_name,password_hash,status FROM users WHERE username=:username",Map.of("username",username),
+        var rows=jdbc.query("""
+                SELECT u.id,u.username,u.full_name,a.password_hash,u.status
+                FROM users u JOIN user_authentications a ON a.user_id=u.id AND a.provider='LOCAL'
+                WHERE u.username=:username OR LOWER(u.email)=LOWER(:username)
+                """,Map.of("username",username),
             (rs,row) -> new CommerceUserAccount(rs.getLong("id"),rs.getString("username"),rs.getString("full_name"),rs.getString("password_hash"),rs.getString("status"),Set.of()));
-        return rows.stream().findFirst().map(this::withRoles);
+        return rows.size()==1 ? Optional.of(withRoles(rows.get(0))) : Optional.empty();
     }
     @Override public Optional<CommerceUserAccount> findById(Long id) {
         var rows=jdbc.query("SELECT id,username,full_name,status FROM users WHERE id=:id",Map.of("id",id),

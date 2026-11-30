@@ -1,7 +1,7 @@
 """Docker and local one-command database helper. Credentials come from .env/environment.
 
 Actions:
-  migrate        Apply V001-V015 idempotently and verify 49 InnoDB tables.
+  migrate        Apply V001-V019 idempotently and verify 50 InnoDB tables.
   seed           Seed unified demo dataset (accounts, 90 products/270 SKUs, banners, articles, coupons).
   init           Run migrate + seed together (ideal for one-command dev & Docker startup).
   prepare-tests  Provision isolated test databases for Java integration tests.
@@ -16,7 +16,8 @@ import sys
 import bcrypt
 import pymysql
 from pymysql.constants import CLIENT
-from schema_registry import migration_paths, LATEST_TABLES, MIGRATION_RANGE
+from schema_registry import (migration_paths, LATEST_TABLES, MIGRATION_RANGE,
+                             verify_local_auth_migration)
 from seed_demo_catalog import sql_rows
 from seed_demo_data import content_and_promotions_sql, user_linked_demo_sql
 
@@ -48,7 +49,20 @@ def run_migrate(sql, database, prepare_tests=False):
         sql(f"USE `{database}`")
         if not {"products", "users", "product_variants"}.issubset({r[0] for r in sql("SHOW TABLES")}):
             raise ValueError("Existing schema is not the furniture application; no migration applied.")
+    has_legacy_hash = True
     for path in paths[1:]:
+        if path.name.startswith("V018__"):
+            has_legacy_hash = bool(sql("SHOW COLUMNS FROM users LIKE 'password_hash'"))
+            if not has_legacy_hash:
+                continue
+        if path.name.startswith("V019__") and has_legacy_hash:
+            verified = sql(
+                "SELECT (SELECT COUNT(*) FROM users)=(SELECT COUNT(*) FROM user_authentications WHERE provider='LOCAL') "
+                "AND NOT EXISTS(SELECT 1 FROM users u LEFT JOIN user_authentications a "
+                "ON a.user_id=u.id AND a.provider='LOCAL' WHERE a.id IS NULL "
+                "OR a.provider_user_id<>CAST(u.id AS CHAR) OR BINARY a.password_hash<>BINARY u.password_hash)"
+            )
+            verify_local_auth_migration(str(verified[0][0]))
         sql(path.read_text(encoding="utf-8"))
     tables = {r[0] for r in sql("SHOW TABLES")}
     if tables != LATEST_TABLES:
@@ -76,10 +90,16 @@ def run_seed(connection, sql, database):
     ]
     for username, role, full_name in demo_users:
         sql(
-            "INSERT INTO users(username,email,password_hash,full_name,status) "
-            "VALUES(%s,%s,%s,%s,'ACTIVE') "
-            "ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),status='ACTIVE'",
-            (username, f"{username}@nepnha.local", hashed, full_name),
+            "INSERT INTO users(username,email,full_name,status) "
+            "VALUES(%s,%s,%s,'ACTIVE') "
+            "ON DUPLICATE KEY UPDATE status='ACTIVE'",
+            (username, f"{username}@nepnha.local", full_name),
+        )
+        sql(
+            "INSERT INTO user_authentications(user_id,provider,provider_user_id,password_hash) "
+            "SELECT id,'LOCAL',CAST(id AS CHAR),%s FROM users WHERE username=%s "
+            "ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),updated_at=CURRENT_TIMESTAMP(6)",
+            (hashed, username),
         )
         sql(
             "INSERT IGNORE INTO user_roles(user_id,role_id) "

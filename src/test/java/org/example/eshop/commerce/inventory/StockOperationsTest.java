@@ -68,7 +68,7 @@ class StockOperationsTest {
     @BeforeEach void fixture() {
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).startsWith("furniture_shop_test_");
         cleanup();
-        jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(930001,'inv-stock','inv-stock@example.invalid','not-a-login-hash','Warehouse Staff')");
+        jdbc.update("INSERT INTO users(id,username,email,full_name) VALUES(930001,'inv-stock','inv-stock@example.invalid','Warehouse Staff')");
         jdbc.update("INSERT INTO categories(id,name,slug) VALUES(930001,'Inventory Stock','inv-stock')");
         jdbc.update("INSERT INTO products(id,category_id,name,slug,status) VALUES(930001,930001,'Inventory Table','inv-table','ACTIVE')");
         jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price,status) VALUES(930001,930001,'INV-TABLE-TEST','default','Default',100.00,'ACTIVE')");

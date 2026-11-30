@@ -76,10 +76,9 @@ class ContentAndAnalyticsIntegrationTest {
     void reset() {
         assertTrue(jdbc.queryForObject("SELECT DATABASE()", String.class).startsWith("furniture_shop_test_"));
         cleanDatabase();
-        String hash = new BCryptPasswordEncoder().encode("test-password");
         for (var a : List.of(admin, customer, other)) {
-            jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",
-                    a.getUserId(), a.getUsername(), a.getUsername() + "@example.invalid", hash, a.fullName());
+            jdbc.update("INSERT INTO users(id,username,email,full_name) VALUES(?,?,?,?)",
+                    a.getUserId(), a.getUsername(), a.getUsername() + "@example.invalid", a.fullName());
             jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",
                     a.getUserId(), a == admin ? "ADMIN" : "CUSTOMER");
         }

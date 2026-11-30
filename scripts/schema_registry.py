@@ -25,8 +25,10 @@ MIGRATIONS = (
     "V015__catalog_management.sql",
     "V016__account_password_reset.sql",
     "V017__drop_warranty_requests.sql",
+    "V018__user_authentications.sql",
+    "V019__remove_legacy_user_password_hash.sql",
 )
-LATEST_REVISION = "V017"
+LATEST_REVISION = "V019"
 MIGRATION_RANGE = "V001-" + LATEST_REVISION
 BASE_TABLES = frozenset("""
 users roles user_roles user_addresses categories rooms materials brands products
@@ -40,12 +42,16 @@ warranty_requests tracking_events audit_logs chat_conversations chat_messages ba
 HISTORICAL_TABLES = BASE_TABLES | {"commerce_notification_outbox", "commerce_notifications"}
 V014_TABLES = HISTORICAL_TABLES | {"vector_store", "commerce_vector_reindex_outbox"}
 V016_TABLES = V014_TABLES | {"password_reset_tokens"}
-LATEST_TABLES = V016_TABLES - {"warranty_requests"}
+V017_TABLES = V016_TABLES - {"warranty_requests"}
+V018_TABLES = V017_TABLES | {"user_authentications"}
+LATEST_TABLES = V018_TABLES
 SUPPORTED_TABLES = {
     "V012": HISTORICAL_TABLES,
     "V014": V014_TABLES,
     "V015": V014_TABLES,
     "V016": V016_TABLES,
+    "V017": V017_TABLES,
+    "V018": V018_TABLES,
     LATEST_REVISION: LATEST_TABLES,
 }
 ALL_SUPPORTED_TABLES = frozenset().union(*SUPPORTED_TABLES.values())
@@ -91,6 +97,12 @@ def migration_paths():
     if any(not path.is_file() for path in paths):
         raise RuntimeError("A registered commerce schema migration is missing.")
     return paths
+
+
+def verify_local_auth_migration(result):
+    """Require an exact hash-preserving LOCAL backfill before dropping the source column."""
+    if result.strip() != "1":
+        raise RuntimeError("LOCAL authentication backfill verification failed; users.password_hash was retained.")
 
 
 def inventory_revision(tables):

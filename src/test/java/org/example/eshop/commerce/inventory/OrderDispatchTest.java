@@ -128,7 +128,7 @@ class OrderDispatchTest {
     @BeforeEach void fixture() {
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).startsWith("furniture_shop_test_");
         cleanup();
-        jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(931001,'inv-dispatch-staff','inv-dispatch-staff@example.invalid','hash','Staff'),(931002,'inv-dispatch-owner','inv-dispatch-owner@example.invalid','hash','Owner')");
+        jdbc.update("INSERT INTO users(id,username,email,full_name) VALUES(931001,'inv-dispatch-staff','inv-dispatch-staff@example.invalid','Staff'),(931002,'inv-dispatch-owner','inv-dispatch-owner@example.invalid','Owner')");
         jdbc.update("INSERT INTO categories(id,name,slug) VALUES(931001,'Inventory Dispatch','inv-dispatch')");
         jdbc.update("INSERT INTO products(id,category_id,name,slug,status) VALUES(931001,931001,'Inventory Chair','inv-chair','ACTIVE')");
         jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price,status) VALUES(931001,931001,'INV-CHAIR-TEST','default','Default',100.00,'ACTIVE')");

@@ -87,6 +87,8 @@ svg { vertical-align: middle; }
 .button.secondary:hover:not(:disabled) { background: #f1f1e9; }
 .button.danger { background: var(--error); border-color: var(--error); color: white; }
 .button.full { width: 100%; }
+.google-login-button { margin: 14px 0 18px; gap: 10px; }
+.google-glyph { display: inline-grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: #fff; color: #4285f4; font-weight: 700; font-family: Arial, sans-serif; }
 .text-button { color: var(--teal); display: inline-flex; justify-content: center; align-items: center; gap: 7px; background: transparent; border: 0; padding: 10px 2px; min-height: 44px; font-size: 11px; font-weight: 500; }
 .text-button:hover:not(:disabled) { color: var(--teal-hover); text-decoration: underline; text-underline-offset: 4px; }
 .text-button.destructive { color: var(--error); }

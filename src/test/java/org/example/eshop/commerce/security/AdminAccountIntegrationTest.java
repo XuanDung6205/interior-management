@@ -146,9 +146,11 @@ class AdminAccountIntegrationTest {
     }
 
     private String createAccount(String username, String role) {
-        jdbc.update("INSERT INTO users(username,email,password_hash,full_name,status) VALUES(?,?,?,?, 'ACTIVE')",
-                username, username + "@example.invalid", passwords.encode(PASSWORD), username);
+        jdbc.update("INSERT INTO users(username,email,full_name,status) VALUES(?,?,?, 'ACTIVE')",
+                username, username + "@example.invalid", username);
         Long id = jdbc.queryForObject("SELECT id FROM users WHERE username=?", Long.class, username);
+        jdbc.update("INSERT INTO user_authentications(user_id,provider,provider_user_id,password_hash) VALUES(?,'LOCAL',?,?)",
+                id, Long.toString(id), passwords.encode(PASSWORD));
         createdIds.add(id);
         jdbc.update("""
                 INSERT INTO user_roles(user_id,role_id)

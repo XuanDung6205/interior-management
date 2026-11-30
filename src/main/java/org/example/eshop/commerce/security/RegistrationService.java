@@ -60,9 +60,9 @@ public class RegistrationService {
         var existing = existingFields(username, email);
         if (!existing.isEmpty()) throw CommerceException.conflict("ACCOUNT_EXISTS", "Tên đăng nhập hoặc email đã được sử dụng.", existing);
         try {
-            jdbc.update("INSERT INTO users(username,email,password_hash,full_name,phone,status) VALUES(:username,:email,:password,:fullName,:phone,'ACTIVE')",
+            jdbc.update("INSERT INTO users(username,email,full_name,phone,status) VALUES(:username,:email,:fullName,:phone,'ACTIVE')",
                     new MapSqlParameterSource().addValue("username", username).addValue("email", email)
-                            .addValue("password", passwords.encode(password)).addValue("fullName", fullName)
+                            .addValue("fullName", fullName)
                             .addValue("phone", phone.isEmpty() ? null : phone));
         } catch (DuplicateKeyException duplicate) {
             var raced = existingFields(username, email);
@@ -73,6 +73,9 @@ public class RegistrationService {
                 Map.of("username", username));
         if (linked != 1) throw new IllegalStateException("CUSTOMER role is unavailable.");
         Long id = jdbc.queryForObject("SELECT id FROM users WHERE username=:username", Map.of("username", username), Long.class);
+        jdbc.update("INSERT INTO user_authentications(user_id,provider,provider_user_id,password_hash) " +
+                        "VALUES(:id,'LOCAL',:providerUserId,:passwordHash)",
+                Map.of("id", id, "providerUserId", Long.toString(id), "passwordHash", passwords.encode(password)));
         audit.append(id, "USER_REGISTERED", "USER", id, Map.of(), Map.of("status", "ACTIVE"));
         return new Result(id, username, email, fullName);
     }

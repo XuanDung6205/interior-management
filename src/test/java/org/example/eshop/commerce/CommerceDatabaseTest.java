@@ -55,9 +55,8 @@ class CommerceDatabaseTest {
         assertTrue(jdbc.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));
         jdbc.update("DELETE FROM banners");
         for(String table:List.of("refunds","payment_events","payments","shipment_items","shipments","inventory_movements","inventory_reservations","coupon_redemptions","order_status_history","order_addresses","order_items","orders","cart_items","carts","coupons","user_addresses","inventory_balances","product_images","variant_materials","product_variants","products","categories","user_roles","users")) jdbc.update("DELETE FROM "+table);
-        String hash=new BCryptPasswordEncoder().encode("test-password");
         for(var a:List.of(admin,customer,other)) {
-            jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",a.getUserId(),a.getUsername(),a.getUsername()+"@example.invalid",hash,a.getUsername());
+            jdbc.update("INSERT INTO users(id,username,email,full_name) VALUES(?,?,?,?)",a.getUserId(),a.getUsername(),a.getUsername()+"@example.invalid",a.getUsername());
             jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",a.getUserId(),a==admin?"ADMIN":"CUSTOMER");
         }
         jdbc.update("INSERT INTO categories(id,name,slug) VALUES(1001,'Sofa','test-sofa')");

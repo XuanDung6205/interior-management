@@ -135,7 +135,7 @@ class VectorRuntimeIntegrationTest {
             jdbc.update("INSERT INTO inventory_balances(warehouse_id,variant_id,on_hand_quantity) SELECT id,?,7 FROM warehouses WHERE code='MAIN'",id);
         }
         for (var actor : List.of(admin,customer)) {
-            jdbc.update("INSERT INTO users(id,username,email,password_hash,full_name) VALUES(?,?,?,?,?)",actor.id(),actor.getUsername(),actor.getUsername()+"@example.invalid","unused",actor.fullName());
+            jdbc.update("INSERT INTO users(id,username,email,full_name) VALUES(?,?,?,?)",actor.id(),actor.getUsername(),actor.getUsername()+"@example.invalid",actor.fullName());
             jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",actor.id(),actor==admin?"ADMIN":"CUSTOMER");
         }
         float[] generic = new float[768]; generic[1]=1;
