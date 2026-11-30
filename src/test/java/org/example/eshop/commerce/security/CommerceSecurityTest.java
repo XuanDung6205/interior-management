@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.Optional;
 import tools.jackson.databind.ObjectMapper;
 import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
@@ -190,5 +191,6 @@ class CommerceSecurityTest {
         var fresh = csrf(token.session());
         mvc.perform(post("/api/session/logout").session(fresh.session()).header(fresh.header(),fresh.value()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.authenticated").value(false)).andExpect(jsonPath("$.user").isEmpty());
+        assertTrue(fresh.session().isInvalid(), "Logout must invalidate the whole session, including Google-authenticated sessions.");
     }
 }

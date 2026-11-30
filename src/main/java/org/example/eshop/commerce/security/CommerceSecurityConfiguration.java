@@ -58,7 +58,10 @@ public class CommerceSecurityConfiguration {
             .formLogin(login -> login.loginProcessingUrl("/api/session/login")
                 .successHandler((request,response,authentication) -> json(mapper,response,200,SessionController.sessionView(authentication)))
                 .failureHandler((request,response,error) -> json(mapper,response,401,new ApiError("INVALID_CREDENTIALS","Invalid username or password."))))
-            .logout(logout -> logout.logoutUrl("/api/session/logout").deleteCookies("JSESSIONID")
+            .logout(logout -> logout.logoutUrl("/api/session/logout")
+                .invalidateHttpSession(true)
+                .clearAuthentication(true)
+                .deleteCookies("JSESSIONID")
                 .logoutSuccessHandler((request,response,authentication) -> json(mapper,response,200,SessionController.sessionView(null))))
             .requestCache(cache -> cache.disable())
             .addFilterBefore(new SessionRefreshFilter(users,mapper),AuthorizationFilter.class);
