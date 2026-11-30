@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import { ErrorNotice, Icon, Loading, ProductImage } from '../../components/ui';
 import { formatMoney } from '../../lib/format';
 import { useCommerce } from '../../lib/session';
+import { useCartToast } from '../../components/CartToast';
 import RecommendationStrip from '../ai/RecommendationStrip';
 import { engagementApi } from './engagementApi';
 
 // Trang danh sách sản phẩm yêu thích của khách đang đăng nhập (route /wishlist)
 export default function WishlistPage() {
   const { api } = useCommerce();
+  const showCartToast = useCartToast();
   const client = useMemo(() => engagementApi(api), [api]);
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
@@ -48,7 +50,7 @@ export default function WishlistPage() {
         method: 'POST',
         body: { variantId: item.defaultVariantId, quantity: 1 },
       });
-      setNotice(`Đã thêm ${item.productName} vào giỏ hàng.`);
+      showCartToast({ name: item.productName, quantity: 1, imageUrl: item.imageUrl });
     } catch (err) {
       setError(err);
     } finally {

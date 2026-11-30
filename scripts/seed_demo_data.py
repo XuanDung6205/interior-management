@@ -47,27 +47,20 @@ DEMO_ARTICLES = (
     ),
 )
 
+# (code, name, type, value, max discount, minimum order, total limit, per-user limit, starts, ends, active).
+# The last four demonstrate each rule: one use per customer, expired, not started yet, switched off.
+LONG_RUN = ("2026-01-01 00:00:00", "2029-12-31 23:59:59")
 DEMO_COUPONS = (
-    (
-        "NEPNHA10",
-        "Ưu đãi 10% cho đơn từ 2 triệu",
-        "PERCENT",
-        "10.00",
-        "1000000.00",
-        "2000000.00",
-        500,
-        5,
-    ),
-    (
-        "CHAOBAN500K",
-        "Giảm ngay 500.000đ cho đơn từ 5 triệu",
-        "FIXED",
-        "500000.00",
-        None,
-        "5000000.00",
-        300,
-        3,
-    ),
+    ("NEPNHA10", "Ưu đãi 10% cho đơn từ 2 triệu", "PERCENT", "10.00", "1000000.00", "2000000.00", 500, 5, *LONG_RUN, True),
+    ("CHAOBAN500K", "Giảm ngay 500.000đ cho đơn từ 5 triệu", "FIXED", "500000.00", None, "5000000.00", 300, 3, *LONG_RUN, True),
+    ("NOITHAT15", "Giảm 15% (tối đa 3 triệu) cho đơn từ 10 triệu", "PERCENT", "15.00", "3000000.00", "10000000.00", 200, 2, *LONG_RUN, True),
+    ("GIAM200K", "Giảm 200.000đ cho đơn từ 1 triệu", "FIXED", "200000.00", None, "1000000.00", 1000, 10, *LONG_RUN, True),
+    ("MOTLAN50K", "Giảm 50.000đ, mỗi khách chỉ dùng một lần", "FIXED", "50000.00", None, "0.00", None, 1, *LONG_RUN, True),
+    ("HETHAN2025", "Mã đã hết hạn (demo)", "PERCENT", "20.00", "2000000.00", "0.00", None, None,
+     "2025-01-01 00:00:00", "2025-12-31 23:59:59", True),
+    ("TET2027", "Ưu đãi Tết 2027, chưa tới ngày áp dụng (demo)", "PERCENT", "12.00", "1500000.00", "3000000.00", 500, 2,
+     "2027-01-20 00:00:00", "2027-02-28 23:59:59", True),
+    ("TAMNGUNG", "Mã đang tạm ngừng (demo)", "FIXED", "300000.00", None, "2000000.00", None, None, *LONG_RUN, False),
 )
 
 
@@ -94,14 +87,15 @@ def content_and_promotions_sql():
             "WHERE NOT EXISTS (SELECT 1 FROM banners WHERE placement='HOME_GALLERY' "
             f"AND image_url={quote(url)});"
         )
-    # 2 active demo coupons
-    for code, name, kind, value, max_discount, min_order, total_limit, per_user in DEMO_COUPONS:
-        max_sql = max_discount if max_discount is not None else "NULL"
+    # Demo coupons are only inserted when missing, so codes edited in the admin page are kept.
+    def nullable(value):
+        return "NULL" if value is None else str(value)
+    for code, name, kind, value, max_discount, min_order, total_limit, per_user, starts, ends, active in DEMO_COUPONS:
         statements.append(
             "INSERT INTO coupons(code,name,discount_type,discount_value,max_discount_amount,"
             "minimum_order_amount,total_usage_limit,per_user_limit,starts_at,ends_at,is_active) "
-            f"VALUES({quote(code)},{quote(name)},{quote(kind)},{value},{max_sql},{min_order},"
-            f"{total_limit},{per_user},'2026-01-01 00:00:00','2029-12-31 23:59:59',TRUE) "
+            f"VALUES({quote(code)},{quote(name)},{quote(kind)},{value},{nullable(max_discount)},{min_order},"
+            f"{nullable(total_limit)},{nullable(per_user)},{quote(starts)},{quote(ends)},{'TRUE' if active else 'FALSE'}) "
             "ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id);"
         )
     statements.append("COMMIT;")

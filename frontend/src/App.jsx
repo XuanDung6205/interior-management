@@ -45,6 +45,7 @@ import ReviewAdminPage from './features/engagement/ReviewAdminPage';
 import DashboardAdminPage from './features/analytics/DashboardAdminPage';
 import AdminOverviewPage from './features/analytics/AdminOverviewPage';
 import ChatWidget from './features/ai/ChatWidget';
+import { CartToastProvider } from './components/CartToast';
 
 function PrivatePage({ session, children }) {
   const location = useLocation();
@@ -87,7 +88,7 @@ export default function App() {
     catch (value) { setError(value); }
     finally { setBusy(false); }
   }
-  return <SessionContext.Provider value={{ api, session, setSession, isStaff, isAdmin }}>
+  return <SessionContext.Provider value={{ api, session, setSession, isStaff, isAdmin }}><CartToastProvider>
     <a className="skip-link" href="#main">Đến nội dung chính</a>
     <StoreHeader session={session} isStaff={isStaff} isAdmin={isAdmin} busy={busy} onLogout={logout} />
     <main id="main" className={location.pathname === '/' ? 'page-shell home-shell' : 'page-shell'} tabIndex="-1">
@@ -142,5 +143,5 @@ export default function App() {
     </main>
     {session && !isAdmin && !location.pathname.startsWith('/admin') && <ChatWidget />}
     {!isAdmin && <SiteFooter />}
-  </SessionContext.Provider>;
+  </CartToastProvider></SessionContext.Provider>;
 }
