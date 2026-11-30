@@ -70,7 +70,13 @@ it('filters Sale and opens a product detail with add-to-cart', async () => {
   expect(screen.getByText('NN-DEMO-06-01')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
   await waitFor(() => expect(calls.some(call => call.url === '/api/cart/items' && JSON.parse(call.body).variantId === 51)).toBe(true));
-  expect(screen.getByText(/Đã thêm 1 Ghế ăn Mộc An/, { selector: '.detail-notice' })).toBeInTheDocument();
+  const toast = await screen.findByRole('status', { name: 'Đã thêm vào giỏ hàng' });
+  expect(within(toast).getByText('Ghế ăn Mộc An')).toBeInTheDocument();
+  expect(within(toast).getByText(/× 1/)).toBeInTheDocument();
+  expect(within(toast).getByRole('link', { name: 'Xem giỏ hàng' })).toHaveAttribute('href', '/cart');
+  expect(document.querySelector('.detail-notice')).toBeNull();
+  await user.click(within(toast).getByRole('button', { name: 'Đóng thông báo' }));
+  expect(screen.queryByRole('status', { name: 'Đã thêm vào giỏ hàng' })).not.toBeInTheDocument();
 });
 
 it('opens the forgot-password form from the login page and returns the neutral confirmation', async () => {
@@ -293,6 +299,8 @@ it('searches the real catalog bridge and adds the chosen variant', async () => {
   await user.click(screen.getByRole('button', { name: 'Thêm Ghế gỗ sồi vào giỏ' }));
   await waitFor(() => expect(calls.some(c => c.method === 'POST' && c.url === '/api/cart/items')).toBe(true));
   expect(JSON.parse(calls.find(c => c.method === 'POST' && c.url === '/api/cart/items').body)).toEqual({ variantId: 12, quantity: 1 });
+  const toast = await screen.findByRole('status', { name: 'Đã thêm vào giỏ hàng' });
+  expect(within(toast).getByText('Ghế gỗ sồi')).toBeInTheDocument();
 });
 
 it('keeps excess-stock lines visible with server warnings and allows reducing quantity', async () => {

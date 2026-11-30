@@ -67,6 +67,41 @@ class CheckoutTransactionTest {
         var r=request(cart(actor,2));r.put("addressId",actor==bob?2:1);r.put("quoteFingerprint",quote(r,actor,200).get("quoteFingerprint").asText());return r;
     }
     int count(String table){return db.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class);}
+    void coupon(String code,boolean active,String starts,String ends,Integer total,Integer perUser){
+        db.update("INSERT INTO coupons(code,name,discount_type,discount_value,max_discount_amount,minimum_order_amount,total_usage_limit,per_user_limit,starts_at,ends_at,is_active) VALUES(?,?,'FIXED',10,NULL,50,?,?,?,?,?)",
+            code,"Ưu đãi "+code,total,perUser,starts,ends,active);
+    }
+    void placeWithCoupon(CommercePrincipal actor,String code) throws Exception {
+        var r=request(cart(actor,2));r.put("addressId",actor==bob?2:1);r.put("couponCode",code);
+        r.put("quoteFingerprint",quote(r,actor,200).get("quoteFingerprint").asText());place(r,actor,UUID.randomUUID().toString(),201);
+    }
+    List<String> available(CommercePrincipal actor) throws Exception {
+        var items=json(mvc.perform(get("/api/checkout/coupons").with(user(actor))).andExpect(status().isOk()).andReturn()).get("items");
+        var codes=new ArrayList<String>();items.forEach(i->codes.add(i.get("code").asText()));return codes;
+    }
+    @Test void customersSeeOnlyCouponsTheyCanStillUse() throws Exception {
+        String now="2026-01-01 00:00:00",later="2099-12-31 23:59:59";
+        coupon("OPEN",true,now,later,null,null);
+        coupon("ONCE",true,now,later,null,1);
+        coupon("LASTONE",true,now,later,1,null);
+        coupon("OFF",false,now,later,null,null);
+        coupon("OLD",true,"2020-01-01 00:00:00","2021-01-01 00:00:00",null,null);
+        coupon("SOON",true,"2098-01-01 00:00:00",later,null,null);
+        assertEquals(List.of("LASTONE","ONCE","OPEN"),available(alice));
+
+        placeWithCoupon(alice,"ONCE");
+        placeWithCoupon(bob,"LASTONE");
+        assertEquals(List.of("OPEN"),available(alice));
+        assertEquals(List.of("ONCE","OPEN"),available(bob));
+
+        var open=json(mvc.perform(get("/api/checkout/coupons").with(user(alice))).andReturn()).get("items").get(0);
+        assertEquals("Ưu đãi OPEN",open.get("name").asText());
+        assertEquals("FIXED",open.get("discountType").asText());
+        assertEquals(0,new java.math.BigDecimal(open.get("minimumOrderAmount").asText()).compareTo(new java.math.BigDecimal("50")));
+        assertFalse(open.has("id"));
+        assertFalse(open.has("totalUsageLimit"));
+        mvc.perform(get("/api/checkout/coupons")).andExpect(status().isUnauthorized());
+    }
     @Test void quoteIsReadOnlyAndServerPricesFeesAndRounding() throws Exception {
         var r=request(cart(alice,3));
         db.update("INSERT INTO coupons(code,discount_type,discount_value,starts_at,ends_at) VALUES('TEN','PERCENT',10,'2020-01-01','2099-01-01')");r.put("couponCode","ten");

@@ -21,7 +21,8 @@ test('90 demo products appear on Sale and open a purchasable detail page', async
   await expect(page.getByText('Chi tiết kỹ thuật')).toBeVisible();
   await expect(page.getByRole('img', { name: /Ảnh minh họa/ })).toHaveJSProperty('complete', true);
   await page.getByRole('button', { name: 'Thêm vào giỏ' }).click();
-  await expect(page.getByText(/Đã thêm 1 .* vào giỏ hàng/, { exact: false }).last()).toBeVisible();
+  const added = page.getByRole('status', { name: 'Đã thêm vào giỏ hàng' });
+  await expect(added).toContainText('× 1');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: 'test-results/catalog-detail-mobile.png', fullPage: true });

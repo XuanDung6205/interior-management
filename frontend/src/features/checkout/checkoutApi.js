@@ -1,5 +1,6 @@
 export const checkoutApi = api => ({
   addresses: signal => api.request('/checkout/addresses', { signal }),
+  coupons: signal => api.request('/checkout/coupons', { signal }),
   quote: body => api.request('/checkout/quote', { method: 'POST', body }),
   place: attempt => api.request('/checkout/orders', { method: 'POST', body: attempt.body, headers: { 'Idempotency-Key': attempt.key } }),
 });

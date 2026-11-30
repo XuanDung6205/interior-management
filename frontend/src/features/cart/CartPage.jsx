@@ -4,6 +4,7 @@ import { useCommerce } from '../../lib/session';
 import { formatMoney } from '../../lib/format';
 import { ErrorNotice, Icon, Loading, Pager, ProductImage } from '../../components/ui';
 import { cartApi } from './cartApi';
+import { useCartToast } from '../../components/CartToast';
 import './cart.css';
 import CheckoutSteps from '../../components/CheckoutSteps';
 
@@ -35,6 +36,7 @@ export default function CartPage() {
   const location = useLocation();
   const requestedQuery = new URLSearchParams(location.search).get('query') ?? '';
   const { api, session } = useCommerce();
+  const showCartToast = useCartToast();
   const client = useMemo(() => cartApi(api), [api]);
   const [cart, setCart] = useState(null);
   const [error, setError] = useState(null);
@@ -62,10 +64,10 @@ export default function CartPage() {
     client.catalog(query, page, controller.signal).then(setCatalog).catch(value => { if (value.name !== 'AbortError') setCatalogError(value); }).finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
     return () => controller.abort();
   }, [client, query, page, revision]);
-  async function mutate(action, message) {
+  async function mutate(action, message, added) {
     if (busy) return;
     setBusy(true); setError(null); setNotice('');
-    try { setCart(await action()); setNotice(message); setClearConfirm(false); }
+    try { setCart(await action()); setNotice(message); setClearConfirm(false); if (added) showCartToast(added); }
     catch (value) { setError(value); }
     finally { setBusy(false); }
   }
@@ -88,7 +90,7 @@ export default function CartPage() {
     {!!cart?.warnings?.length && <section className="notice warning" aria-label="Cảnh báo giỏ hàng"><h2>Kiểm tra lại sản phẩm</h2><ul>{cart.warnings.map((warning, index) => <li key={`${warning.code}-${warning.itemId}-${index}`}>{warning.message}</li>)}</ul></section>}
     <section id="catalog" className="catalog-section"><div className="section-heading"><div><span className="eyebrow">THÊM MỘT CHÚT CẢM HỨNG</span><h2>Tìm món đồ dành cho bạn</h2></div><form className="search-form" onSubmit={event => { event.preventDefault(); setPage(0); setQuery(search.trim()); }}><label className="sr-only" htmlFor="catalog-search">Tìm sản phẩm</label><Icon name="search" /><input id="catalog-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Tên sản phẩm hoặc mã SKU" /><button className="button" disabled={catalogLoading}>Tìm kiếm</button></form></div>
       <ErrorNotice error={catalogError} onRetry={() => setRevision(value => value + 1)} />
-      {catalogLoading ? <Loading text="Đang tìm sản phẩm…" /> : catalog && <><div className="product-grid">{catalog.items.map(item => <article className="product-card" key={item.id}><ProductImage src={item.imageUrl} name={`${item.productName} — ${item.variantName}`} /><div className="product-card-content"><span className="sku">{item.sku}</span><h3>{item.productName}</h3><p className="muted">{item.variantName}</p><strong>{formatMoney(item.price)}</strong><div className="product-card-bottom"><span>{!item.active ? 'Ngừng bán' : item.availableQuantity > 0 ? `Có sẵn: ${item.availableQuantity}` : 'Tạm hết hàng'}</span><button className="add-button" aria-label={`Thêm ${item.productName} vào giỏ`} disabled={busy || !item.active || item.availableQuantity < 1 || !cart} onClick={() => mutate(() => client.add(item.id), 'Đã thêm sản phẩm vào giỏ.')}><Icon name="plus" /></button></div></div></article>)}</div>{!catalog.items.length && <div className="empty-state"><Icon name="search" size={32} /><h3>Chưa tìm thấy sản phẩm</h3><p>Thử tên khác hoặc tìm theo mã SKU.</p></div>}<Pager page={catalog} busy={catalogLoading} onChange={setPage} /></>}
+      {catalogLoading ? <Loading text="Đang tìm sản phẩm…" /> : catalog && <><div className="product-grid">{catalog.items.map(item => <article className="product-card" key={item.id}><ProductImage src={item.imageUrl} name={`${item.productName} — ${item.variantName}`} /><div className="product-card-content"><span className="sku">{item.sku}</span><h3>{item.productName}</h3><p className="muted">{item.variantName}</p><strong>{formatMoney(item.price)}</strong><div className="product-card-bottom"><span>{!item.active ? 'Ngừng bán' : item.availableQuantity > 0 ? `Có sẵn: ${item.availableQuantity}` : 'Tạm hết hàng'}</span><button className="add-button" aria-label={`Thêm ${item.productName} vào giỏ`} disabled={busy || !item.active || item.availableQuantity < 1 || !cart} onClick={() => mutate(() => client.add(item.id), '', { name: item.productName, variant: item.variantName, quantity: 1, imageUrl: item.imageUrl })}><Icon name="plus" /></button></div></div></article>)}</div>{!catalog.items.length && <div className="empty-state"><Icon name="search" size={32} /><h3>Chưa tìm thấy sản phẩm</h3><p>Thử tên khác hoặc tìm theo mã SKU.</p></div>}<Pager page={catalog} busy={catalogLoading} onChange={setPage} /></>}
     </section>
   </div>;
 }

@@ -129,6 +129,10 @@ Sau bước 4, mọi máy đều có sẵn **50 bảng (`V001`–`V016`)** cùng
 - **Mã giảm giá đang hoạt động:**
   - `NEPNHA10`: giảm 10% (tối đa 1.000.000đ) cho đơn từ 2.000.000đ
   - `CHAOBAN500K`: giảm 500.000đ cho đơn từ 5.000.000đ
+  - `NOITHAT15`: giảm 15% (tối đa 3.000.000đ) cho đơn từ 10.000.000đ
+  - `GIAM200K`: giảm 200.000đ cho đơn từ 1.000.000đ
+  - `MOTLAN50K`: giảm 50.000đ, mỗi khách chỉ dùng **1 lần** (dùng lần 2 sẽ bị từ chối)
+- **Mã để demo trường hợp bị từ chối:** `HETHAN2025` (đã hết hạn), `TET2027` (chưa tới ngày 20/01/2027), `TAMNGUNG` (đang tắt). Mua dưới mức tối thiểu với `CHAOBAN500K` để thấy lỗi chưa đủ giá trị đơn.
 - **3 tài khoản dùng chung** (mật khẩu là giá trị `DEMO_PASSWORD` trong file `.env` của bạn):
 
 | Tên đăng nhập | Vai trò | Phạm vi sử dụng |

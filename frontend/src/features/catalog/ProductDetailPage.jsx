@@ -5,6 +5,7 @@ import { formatMoney } from '../../lib/format';
 import { useCommerce } from '../../lib/session';
 import { trackEvent } from '../../lib/tracking';
 import { cartApi } from '../cart/cartApi';
+import { useCartToast } from '../../components/CartToast';
 import { engagementApi } from '../engagement/engagementApi';
 import ProductReviewsSection from '../engagement/ProductReviewsSection';
 import RecommendationStrip from '../ai/RecommendationStrip';
@@ -13,6 +14,7 @@ import './catalog.css';
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const { api, session } = useCommerce();
+  const showCartToast = useCartToast();
   const location = useLocation();
   const navigate = useNavigate();
   const engagement = useMemo(() => engagementApi(api), [api]);
@@ -67,7 +69,7 @@ export default function ProductDetailPage() {
     trackEvent(api, { eventType: 'ADD_TO_CART_CLICK', productId: product.id, variantId: selected.id, quantity, pagePath: `/products/${product.slug}` });
     try {
       await cartApi(api).add(selected.id, quantity);
-      setNotice({ text: `Đã thêm ${quantity} ${product.name} vào giỏ hàng.`, linkTo: '/cart', linkLabel: 'Xem giỏ hàng' });
+      showCartToast({ name: product.name, variant: selected.name, quantity, imageUrl: gallery[0]?.url || product.images?.[0]?.url });
     }
     catch (value) { setError(value); }
     finally { setBusy(false); }

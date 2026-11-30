@@ -20,7 +20,9 @@ test('Catalog filters, collection and SKU gallery work at desktop and phone widt
   await page.getByRole('button', { name: 'Xem ảnh 2' }).click();
   await expect(page.locator('.detail-image-note')).toContainText('Ảnh tham khảo bố trí');
   await page.getByRole('button', { name: 'Thêm vào giỏ' }).click();
-  await expect(page.locator('.detail-notice')).toContainText('Đã thêm 1');
+  const added = page.getByRole('status', { name: 'Đã thêm vào giỏ hàng' });
+  await expect(added).toContainText('× 1');
+  await added.getByRole('button', { name: 'Đóng thông báo' }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: 'test-results/catalog-detail-mobile.png', fullPage: true });

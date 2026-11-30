@@ -183,3 +183,35 @@ it('distinguishes a completed refund from a successful payment and renders a tax
   expect(within(screen.getByRole('region', { name: 'Hoàn tiền' })).getByText('Đã hoàn tiền')).toBeInTheDocument();
   expect(screen.getByText('MST: 0100000000')).toBeInTheDocument();
 });
+
+const offers = { items: [
+  { code: 'NEPNHA10', name: 'Ưu đãi 10%', discountType: 'PERCENT', discountValue: '10.00', maxDiscountAmount: '1000000.00', minimumOrderAmount: '2000000.00', endsAt: '2029-12-31T23:59:59' },
+  { code: 'CHAOBAN500K', name: 'Giảm 500.000đ', discountType: 'FIXED', discountValue: '500000.00', maxDiscountAmount: null, minimumOrderAmount: '5000000.00', endsAt: '2029-12-31T23:59:59' },
+] };
+
+it('lists usable coupons under the field and fills the code when one is picked', async () => {
+  const { user, calls } = mount('/checkout', { 'GET /api/checkout/coupons': offers, 'POST /api/checkout/quote': quote });
+  const list = await screen.findByRole('group', { name: 'Mã ưu đãi đang có' });
+  expect(within(list).getByText('Giảm 10% (tối đa 1.000.000 ₫)')).toBeInTheDocument();
+  expect(within(list).getAllByText(/HSD 31\/12\/2029/)).toHaveLength(2);
+  const locked = within(list).getByRole('button', { name: 'Dùng mã CHAOBAN500K' });
+  expect(locked).toBeDisabled();
+  expect(within(list).getByText('Mua thêm 2.500.000 ₫ để dùng mã này')).toBeInTheDocument();
+
+  await user.click(within(list).getByRole('button', { name: 'Dùng mã NEPNHA10' }));
+  expect(screen.getByLabelText('Mã ưu đãi')).toHaveValue('NEPNHA10');
+  expect(within(list).getByRole('button', { name: 'Bỏ chọn mã NEPNHA10' })).toBeInTheDocument();
+  await requestQuote(user);
+  expect(JSON.parse(calls.find(call => call.url === '/api/checkout/quote').body).couponCode).toBe('NEPNHA10');
+
+  await user.click(within(list).getByRole('button', { name: 'Bỏ chọn mã NEPNHA10' }));
+  expect(screen.getByLabelText('Mã ưu đãi')).toHaveValue('');
+  expect(screen.queryByTestId('checkout-total')).not.toBeInTheDocument();
+});
+
+it('keeps the plain code field when the coupon list cannot be loaded', async () => {
+  mount('/checkout', { 'GET /api/checkout/coupons': { status: 500, body: { code: 'SERVER_ERROR', message: 'Lỗi' } } });
+  await screen.findByLabelText('Mã ưu đãi');
+  expect(screen.queryByRole('group', { name: 'Mã ưu đãi đang có' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Lỗi')).not.toBeInTheDocument();
+});
