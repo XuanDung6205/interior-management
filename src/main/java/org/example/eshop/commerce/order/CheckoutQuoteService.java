@@ -5,7 +5,6 @@ import org.example.eshop.commerce.port.*;
 import org.example.eshop.commerce.port.CheckoutAddressPort.Address;
 import org.example.eshop.commerce.promotion.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -20,7 +19,8 @@ import java.util.*;
 @Service
 public class CheckoutQuoteService {
     private static final BigDecimal MAX_MONEY=new BigDecimal("9999999999999.99");
-    private final JdbcTemplate db;
+    private final CheckoutCartRepository carts;
+    private final CouponUsageRepository couponUsage;
     private final CurrentActorPort actors;
     private final CheckoutCatalogPort catalog;
     private final CheckoutAddressPort addresses;
@@ -32,13 +32,13 @@ public class CheckoutQuoteService {
     private final BigDecimal shipping,freeThreshold,assembly;
     private org.example.eshop.commerce.payment.PaymentMethodRules methods;
     @org.springframework.beans.factory.annotation.Autowired void paymentMethods(org.example.eshop.commerce.payment.PaymentMethodRules rules){methods=rules;}
-    public CheckoutQuoteService(JdbcTemplate db,CurrentActorPort actors,CheckoutCatalogPort catalog,
+    public CheckoutQuoteService(CheckoutCartRepository carts,CouponUsageRepository couponUsage,CurrentActorPort actors,CheckoutCatalogPort catalog,
             CheckoutAddressPort addresses,InventoryPort inventory,CouponRepository coupons,
             CouponCalculator calculator,ObjectMapper mapper,Clock clock,
             @Value("${commerce.checkout.shipping-fee:50000.00}") BigDecimal shipping,
             @Value("${commerce.checkout.free-shipping-threshold:10000000.00}") BigDecimal freeThreshold,
             @Value("${commerce.checkout.assembly-unit-fee:100000.00}") BigDecimal assembly) {
-        this.db=db;this.actors=actors;this.catalog=catalog;this.addresses=addresses;this.inventory=inventory;
+        this.carts=carts;this.couponUsage=couponUsage;this.actors=actors;this.catalog=catalog;this.addresses=addresses;this.inventory=inventory;
         this.coupons=coupons;this.calculator=calculator;this.mapper=mapper;this.clock=clock;
         this.shipping=moneyConfig(shipping);this.freeThreshold=moneyConfig(freeThreshold);this.assembly=moneyConfig(assembly);
     }
@@ -75,10 +75,8 @@ public class CheckoutQuoteService {
     public record Calculation(CheckoutQuote quote,Long couponId) {}
     public Calculation calculate(CheckoutRequest r,long userId,boolean lockCoupon) {
         validate(r);Address address=address(r,userId);
-        var carts=db.query("SELECT id FROM carts WHERE id=? AND user_id=? AND status='ACTIVE' AND (expires_at IS NULL OR expires_at>?)",(rs,n)->rs.getLong(1),r.cartId(),userId,LocalDateTime.ofInstant(clock.instant(),ZoneOffset.UTC));
-        if(carts.isEmpty())throw CommerceException.conflict("CART_UNAVAILABLE","Giỏ hàng đã thay đổi hoặc không còn hoạt động.");
-        record CartLine(long variantId,int quantity){}
-        var cartLines=db.query("SELECT variant_id,quantity FROM cart_items WHERE cart_id=? ORDER BY variant_id",(rs,n)->new CartLine(rs.getLong(1),rs.getInt(2)),r.cartId());
+        if(!carts.isActiveOwnedBy(r.cartId(),userId,LocalDateTime.ofInstant(clock.instant(),ZoneOffset.UTC)))throw CommerceException.conflict("CART_UNAVAILABLE","Giỏ hàng đã thay đổi hoặc không còn hoạt động.");
+        var cartLines=carts.lines(r.cartId());
         if(cartLines.isEmpty())throw CommerceException.conflict("EMPTY_CART","Giỏ hàng đang trống.");
         var ids=new TreeSet<Long>();cartLines.forEach(l->ids.add(l.variantId()));
         var products=catalog.findProducts(ids);var quantities=inventory.availableQuantities(ids);
@@ -94,14 +92,12 @@ public class CheckoutQuoteService {
         }
         String code=clean(r.couponCode());BigDecimal discount=BigDecimal.ZERO;Long couponId=null;
         if(code!=null){code=code.toUpperCase(Locale.ROOT);final String lookup=code;
-            var found=db.query("SELECT id FROM coupons WHERE code=?"+(lockCoupon?" FOR UPDATE":""),(rs,n)->rs.getLong(1),lookup);
-            if(found.isEmpty())throw CommerceException.conflict("COUPON_UNAVAILABLE","Mã giảm giá không tồn tại.");
-            couponId=found.get(0);
+            couponId=couponUsage.findIdByCode(lookup,lockCoupon).orElseThrow(()->CommerceException.conflict("COUPON_UNAVAILABLE","Mã giảm giá không tồn tại."));
             // A new EntityManager per request and the coupon row lock serialize all reservations.
             var c=coupons.findById(couponId).orElseThrow(()->CommerceException.conflict("COUPON_UNAVAILABLE","Mã giảm giá không còn tồn tại."));
             discount=calculator.discount(c,subtotal);
-            Long total=db.queryForObject("SELECT COUNT(*) FROM coupon_redemptions WHERE coupon_id=? AND status IN ('RESERVED','APPLIED')",Long.class,couponId);
-            Long own=db.queryForObject("SELECT COUNT(*) FROM coupon_redemptions WHERE coupon_id=? AND user_id=? AND status IN ('RESERVED','APPLIED')",Long.class,couponId,userId);
+            long total=couponUsage.activeRedemptions(couponId);
+            long own=couponUsage.activeRedemptions(couponId,userId);
             if((c.getTotalUsageLimit()!=null&&total>=c.getTotalUsageLimit())||(c.getPerUserLimit()!=null&&own>=c.getPerUserLimit()))throw CommerceException.conflict("COUPON_LIMIT_REACHED","Mã giảm giá đã hết lượt sử dụng cho đơn này.");
         }
         BigDecimal shippingTotal=subtotal.compareTo(freeThreshold)>=0?BigDecimal.ZERO:shipping;

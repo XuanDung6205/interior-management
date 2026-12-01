@@ -4,7 +4,6 @@ import org.example.eshop.commerce.common.CommerceException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -16,10 +15,10 @@ import java.util.*;
 public class CouponAdminService {
     private static final Set<String> FIELDS=Set.of("code","name","discountType","discountValue","maxDiscountAmount","minimumOrderAmount","totalUsageLimit","perUserLimit","startsAt","endsAt","isActive");
     private final CouponRepository repository;
-    private final JdbcTemplate jdbc;
+    private final CouponUsageRepository usage;
     private final Clock clock;
     private final CouponCalculator calculator;
-    public CouponAdminService(CouponRepository repository,JdbcTemplate jdbc,Clock clock,CouponCalculator calculator){this.repository=repository;this.jdbc=jdbc;this.clock=clock;this.calculator=calculator;}
+    public CouponAdminService(CouponRepository repository,CouponUsageRepository usage,Clock clock,CouponCalculator calculator){this.repository=repository;this.usage=usage;this.clock=clock;this.calculator=calculator;}
     public record CouponPage(List<CouponView> items,int page,int size,long totalElements,int totalPages){}
     public record Preview(String discountAmount,String remainingAmount,String currency){}
 
@@ -53,7 +52,7 @@ public class CouponAdminService {
         return new Preview(CouponView.money(discount),CouponView.money(base.subtract(discount)),"VND");
     }
     private CouponEntity find(Long id){return repository.findById(id).orElseThrow(()->CommerceException.notFound("Không tìm thấy mã giảm giá."));}
-    private boolean used(Long id){return jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM orders WHERE coupon_id=?) + (SELECT COUNT(*) FROM coupon_redemptions WHERE coupon_id=?)",Long.class,id,id)>0;}
+    private boolean used(Long id){return usage.usageCount(id)>0;}
     private CommerceException inUse(){return CommerceException.conflict("COUPON_IN_USE","Mã đã có lịch sử sử dụng. Hãy ngừng sử dụng thay vì xóa hoặc đổi mã.");}
     private LocalDateTime now(){return LocalDateTime.ofInstant(clock.instant(),ZoneOffset.UTC);}
     private CouponView save(CouponEntity c){try{return CouponView.from(repository.saveAndFlush(c));}catch(DataIntegrityViolationException e){throw CommerceException.conflict("COUPON_CODE_EXISTS","Mã giảm giá đã tồn tại hoặc không đáp ứng ràng buộc dữ liệu.");}}
