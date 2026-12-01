@@ -12,6 +12,7 @@ from schema_fixture import LATEST_TABLES, LATEST_COLUMNS
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+import schema_registry
 spec = importlib.util.spec_from_file_location("db_manage", ROOT / "scripts/db_manage.py")
 database = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(database)
@@ -77,6 +78,38 @@ class DatabaseToolTests(unittest.TestCase):
                              embedding="vector(1536)", statements=statements)
             if action == "migrate":
                 self.assertTrue(all(sql.startswith("SELECT ") for sql in statements), "Mismatch must fail before additive DDL")
+
+    def test_upgrade_from_local_passwords_verifies_inside_the_target_database(self):
+        commands = []
+
+        def client(argv, **kwargs):
+            sql = kwargs["input"]
+            commands.append((argv, sql))
+            if "information_schema.TABLES" in sql:
+                output = chr(10).join(chr(9).join((name, "BASE TABLE", "InnoDB")) for name in sorted(LATEST_TABLES))
+            elif "COLUMN_NAME='password_hash'" in sql or "user_authentications WHERE provider='LOCAL'" in sql:
+                output = "1"
+            elif "information_schema.COLUMNS" in sql:
+                output = "vector(768)" if "SELECT COLUMN_TYPE" in sql else LATEST_COLUMNS
+            else:
+                output = ""
+            return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
+
+        with patch.dict(os.environ, {"DB_PASSWORD": "unit-secret"}, clear=True), patch.object(sys, "argv", ["db_manage.py", "migrate", "--database", "furniture_shop_test_schema_unit"]), patch.object(database.subprocess, "run", side_effect=client), contextlib.redirect_stdout(io.StringIO()):
+            database.main()
+
+        target = "--database=furniture_shop_test_schema_unit"
+        check = [argv for argv, sql in commands if "FROM users" in sql and "user_authentications WHERE provider='LOCAL'" in sql]
+        self.assertEqual(1, len(check))
+        self.assertIn(target, check[0], "the backfill check reads application tables, so a database must be selected")
+        self.assertTrue(any("DROP COLUMN IF EXISTS password_hash" in sql and target in argv for argv, sql in commands))
+
+    def test_backfill_check_compares_identifiers_as_bytes(self):
+        # users.id cast to text takes the connection collation; provider_user_id is ascii_bin (MariaDB error 1267).
+        self.assertIn("BINARY a.provider_user_id<>BINARY CAST(u.id AS CHAR)", schema_registry.LOCAL_AUTH_VERIFY_SQL)
+        for script in ("db_manage.py", "docker_db.py"):
+            source = (ROOT / "scripts" / script).read_text(encoding="utf-8")
+            self.assertIn("LOCAL_AUTH_VERIFY_SQL", source, script)
 
 
 if __name__ == "__main__":

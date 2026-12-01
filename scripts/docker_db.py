@@ -16,7 +16,7 @@ import sys
 import bcrypt
 import pymysql
 from pymysql.constants import CLIENT
-from schema_registry import (migration_paths, LATEST_TABLES, MIGRATION_RANGE,
+from schema_registry import (LOCAL_AUTH_VERIFY_SQL, migration_paths, LATEST_TABLES, MIGRATION_RANGE,
                              verify_local_auth_migration)
 from seed_demo_catalog import sql_rows
 from seed_demo_data import content_and_promotions_sql, user_linked_demo_sql
@@ -56,12 +56,7 @@ def run_migrate(sql, database, prepare_tests=False):
             if not has_legacy_hash:
                 continue
         if path.name.startswith("V019__") and has_legacy_hash:
-            verified = sql(
-                "SELECT (SELECT COUNT(*) FROM users)=(SELECT COUNT(*) FROM user_authentications WHERE provider='LOCAL') "
-                "AND NOT EXISTS(SELECT 1 FROM users u LEFT JOIN user_authentications a "
-                "ON a.user_id=u.id AND a.provider='LOCAL' WHERE a.id IS NULL "
-                "OR a.provider_user_id<>CAST(u.id AS CHAR) OR BINARY a.password_hash<>BINARY u.password_hash)"
-            )
+            verified = sql(LOCAL_AUTH_VERIFY_SQL)
             verify_local_auth_migration(str(verified[0][0]))
         sql(path.read_text(encoding="utf-8"))
     tables = {r[0] for r in sql("SHOW TABLES")}

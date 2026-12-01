@@ -10,7 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
-from schema_registry import (LATEST_TABLES, MIGRATION_RANGE, migration_paths,
+from schema_registry import (LATEST_TABLES, LOCAL_AUTH_VERIFY_SQL, MIGRATION_RANGE, migration_paths,
                              verify_local_auth_migration, verify_runtime_columns)
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -57,11 +57,7 @@ def main():
                     if not has_legacy_hash:
                         continue
                 if migration.name.startswith("V019__") and has_legacy_hash:
-                    verified = sql("SELECT (SELECT COUNT(*) FROM users)=(SELECT COUNT(*) FROM user_authentications WHERE provider='LOCAL') "
-                        "AND NOT EXISTS(SELECT 1 FROM users u LEFT JOIN user_authentications a "
-                        "ON a.user_id=u.id AND a.provider='LOCAL' WHERE a.id IS NULL "
-                        "OR a.provider_user_id<>CAST(u.id AS CHAR) OR BINARY a.password_hash<>BINARY u.password_hash)")
-                    verify_local_auth_migration(verified)
+                    verify_local_auth_migration(sql(LOCAL_AUTH_VERIFY_SQL, args.database))
                 sql(migration.read_text(encoding="utf-8"),args.database)
         inventory=sql("SELECT TABLE_NAME,TABLE_TYPE,COALESCE(ENGINE,'') FROM information_schema.TABLES "
                       f"WHERE TABLE_SCHEMA='{args.database}' ORDER BY TABLE_NAME;")
