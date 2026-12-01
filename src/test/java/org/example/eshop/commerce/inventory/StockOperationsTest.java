@@ -41,7 +41,7 @@ class StockOperationsTest {
 
     @TestConfiguration
     @EnableTransactionManagement
-    @Import({StockOperationsService.class, JdbcInventoryAdapter.class, CommerceReadCache.class})
+    @Import({StockOperationsService.class, StockOperationsRepository.class, JdbcInventoryAdapter.class, CommerceReadCache.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("COMMERCE_TEST_DB_URL"),
