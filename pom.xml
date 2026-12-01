@@ -61,6 +61,13 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- Swagger / OpenAPI UI (/swagger-ui.html, /v3/api-docs) -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>3.2.1</version>
+        </dependency>
+
         <!-- Spring Data JPA để thao tác cơ sở dữ liệu -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
