@@ -21,12 +21,12 @@ public class InventoryReceiptController {
     }
 
     @GetMapping("/warehouses")
-    public List<InventoryReceiptService.WarehouseView> warehouses() {
+    public List<InventoryResponses.WarehouseView> warehouses() {
         return service.activeWarehouses();
     }
 
     @GetMapping("/receipts")
-    public InventoryReceiptService.ReceiptPage receipts(
+    public InventoryResponses.ReceiptPage receipts(
             @RequestParam(required = false) Long warehouseId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -34,7 +34,7 @@ public class InventoryReceiptController {
     }
 
     @PostMapping("/receipts")
-    public InventoryReceiptService.ReceiptView receive(
+    public InventoryResponses.ReceiptView receive(
             @Valid @RequestBody InventoryReceiptRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         return service.receive(request, idempotencyKey);

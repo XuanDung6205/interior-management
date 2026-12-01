@@ -1,8 +1,10 @@
 package org.example.eshop.commerce.inventory;
 
 import org.example.eshop.commerce.common.CommerceException;
+import org.example.eshop.commerce.inventory.InventoryResponses.ShipmentView;
+import org.example.eshop.commerce.inventory.ShipmentScheduleRepository.ScheduleChange;
+import org.example.eshop.commerce.inventory.ShipmentScheduleRepository.ShipmentRow;
 import org.example.eshop.commerce.order.OrderAdminAccess;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,39 +20,36 @@ import java.util.Set;
 
 @Service
 public class ShipmentScheduleService {
-    private final JdbcTemplate jdbc;
+    private final ShipmentScheduleRepository repository;
     private final OrderAdminAccess access;
     private final Clock clock;
     private final ShipmentLifecycleService shipments;
 
-    public ShipmentScheduleService(JdbcTemplate jdbc, OrderAdminAccess access, Clock clock,
+    public ShipmentScheduleService(ShipmentScheduleRepository repository, OrderAdminAccess access, Clock clock,
             ShipmentLifecycleService shipments) {
-        this.jdbc = jdbc;
+        this.repository = repository;
         this.access = access;
         this.clock = clock;
         this.shipments = shipments;
     }
 
-    private record Shipment(long orderId, String status, boolean installationRequired,
-            String installationStatus) {}
-    private record Previous(long shipmentId, String kind, String from, String to, String installationAt, Long installerUserId) {}
     private record Intent(String kind, Instant from, Instant to, Instant installationAt, Long installerUserId) {}
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ShipmentLifecycleService.ShipmentView schedule(long id, ShipmentScheduleRequest request, String rawKey) {
+    public ShipmentView schedule(long id, ShipmentScheduleRequest request, String rawKey) {
         long actor = access.requireStaff();
         if (id <= 0 || rawKey == null || !rawKey.matches("[A-Za-z0-9_-]{8,64}")) {
             throw CommerceException.badRequest("INVALID_SHIPMENT_SCHEDULE", "Mã vận đơn hoặc mã yêu cầu không hợp lệ.");
         }
         Intent intent = parse(request);
         String key = "shipschedule:" + actor + ":" + rawKey;
-        Shipment initial = find(id, false);
+        ShipmentRow initial = find(id, false);
         Map<String, Object> order = access.lock(initial.orderId(), actor);
-        Shipment current = find(id, true);
+        ShipmentRow current = find(id, true);
         if (current.orderId() != initial.orderId()) {
             throw CommerceException.conflict("SHIPMENT_CHANGED", "Vận đơn vừa thay đổi.");
         }
-        Previous previous = previous(key);
+        ScheduleChange previous = repository.findScheduleChangeByKey(key).orElse(null);
         if (previous != null) {
             if (previous.shipmentId() != id || !previous.kind().equals(intent.kind())
                     || !previous.from().equals(value(intent.from())) || !previous.to().equals(value(intent.to()))
@@ -72,8 +71,7 @@ public class ShipmentScheduleService {
             if (!intent.to().isAfter(intent.from()) || intent.to().isAfter(intent.from().plusSeconds(24 * 3600))) {
                 throw CommerceException.badRequest("INVALID_SHIPMENT_SCHEDULE", "Khung giao phải dài hơn 0 và không quá 24 giờ.");
             }
-            jdbc.update("UPDATE shipments SET scheduled_from=?,scheduled_to=?,updated_at=? WHERE id=?",
-                    utc(intent.from()), utc(intent.to()), utc(now), id);
+            repository.updateDeliveryWindow(id, utc(intent.from()), utc(intent.to()), utc(now));
         } else {
             Object selected = order.get("assemblyRequested");
             if (!(Boolean.TRUE.equals(selected) || selected instanceof Number number && number.intValue() != 0)
@@ -83,16 +81,12 @@ public class ShipmentScheduleService {
                 throw CommerceException.conflict("INSTALLATION_NOT_READY", "Vận đơn không thể đặt lịch lắp đặt.");
             }
             validateFuture(intent.installationAt(), now);
-            if (intent.installerUserId() != null && !eligibleInstaller(intent.installerUserId())) {
+            if (intent.installerUserId() != null && !repository.isEligibleInstaller(intent.installerUserId())) {
                 throw CommerceException.badRequest("INVALID_INSTALLER", "Chọn nhân viên đang hoạt động để lắp đặt.");
             }
-            jdbc.update("UPDATE shipments SET installation_scheduled_at=?,installation_status='SCHEDULED',installation_staff_id=?,updated_at=? WHERE id=?",
-                    utc(intent.installationAt()), intent.installerUserId(), utc(now), id);
+            repository.updateInstallation(id, utc(intent.installationAt()), intent.installerUserId(), utc(now));
         }
-        jdbc.update("""
-                INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,after_data,request_id,created_at)
-                VALUES(?,'SHIPMENT_SCHEDULE','SHIPMENT',?,JSON_OBJECT('kind',?,'from',?,'to',?,'installationAt',?,'installerUserId',?),?,?)
-                """, actor, Long.toString(id), intent.kind(), value(intent.from()), value(intent.to()),
+        repository.insertScheduleAudit(actor, id, intent.kind(), value(intent.from()), value(intent.to()),
                 value(intent.installationAt()), intent.installerUserId(), key, utc(now));
         return shipments.view(id, false);
     }
@@ -126,47 +120,17 @@ public class ShipmentScheduleService {
         }
     }
 
-    private Shipment find(long id, boolean lock) {
-        List<Shipment> rows = jdbc.query("SELECT order_id,status,installation_required,installation_status FROM shipments WHERE id=?"
-                + (lock ? " FOR UPDATE" : ""), (rs, row) -> new Shipment(rs.getLong(1), rs.getString(2),
-                rs.getBoolean(3), rs.getString(4)), id);
-        if (rows.isEmpty()) throw CommerceException.notFound("Không tìm thấy vận đơn.");
-        return rows.get(0);
+    private ShipmentRow find(long id, boolean lock) {
+        return repository.findShipment(id, lock).orElseThrow(() -> CommerceException.notFound("Không tìm thấy vận đơn."));
     }
 
-    private Previous previous(String key) {
-        return jdbc.query("""
-                SELECT CAST(entity_id AS UNSIGNED),
-                  JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.kind')),
-                  COALESCE(JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.from')),''),
-                  COALESCE(JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.to')),''),
-                  COALESCE(JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.installationAt')),''),
-                  CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.installerUserId'))='null' THEN NULL
-                       ELSE CAST(JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.installerUserId')) AS UNSIGNED) END
-                FROM audit_logs WHERE entity_type='SHIPMENT' AND action='SHIPMENT_SCHEDULE' AND request_id=?
-                """, (rs, row) -> new Previous(rs.getLong(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getString(5), rs.getObject(6)==null?null:((Number)rs.getObject(6)).longValue()), key).stream().findFirst().orElse(null);
-    }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> installers() {
         access.requireStaff();
-        return jdbc.queryForList("""
-                SELECT u.id,u.full_name AS fullName FROM users u
-                WHERE u.status='ACTIVE' AND EXISTS (
-                  SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-                  WHERE ur.user_id=u.id AND r.code IN ('ADMIN','STAFF'))
-                ORDER BY u.full_name,u.id
-                """);
+        return repository.findInstallers();
     }
 
-    private boolean eligibleInstaller(long id) {
-        return !jdbc.queryForList("""
-                SELECT u.id FROM users u WHERE u.id=? AND u.status='ACTIVE'
-                AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-                            WHERE ur.user_id=u.id AND r.code IN ('ADMIN','STAFF'))
-                """, Long.class, id).isEmpty();
-    }
 
     private static LocalDateTime utc(Instant value) { return LocalDateTime.ofInstant(value, ZoneOffset.UTC); }
     private static String value(Instant value) { return value == null ? "" : value.toString(); }

@@ -41,7 +41,7 @@ class StockOperationsTest {
 
     @TestConfiguration
     @EnableTransactionManagement
-    @Import({StockOperationsService.class, JdbcInventoryAdapter.class, CommerceReadCache.class})
+    @Import({StockOperationsService.class, StockOperationsRepository.class, JdbcInventoryAdapter.class, CommerceReadCache.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("COMMERCE_TEST_DB_URL"),
@@ -124,7 +124,7 @@ class StockOperationsTest {
         assertThatThrownBy(() -> service.transfer(transfer(6), "transfer-key-001"))
                 .isInstanceOfSatisfying(CommerceException.class,
                         error -> assertThat(error.getCode()).isEqualTo("IDEMPOTENCY_CONFLICT"));
-        assertThat(service.movements(null, 0, 20).items()).extracting(StockOperationsService.MovementView::type)
+        assertThat(service.movements(null, 0, 20).items()).extracting(InventoryResponses.MovementView::type)
                 .containsExactly("TRANSFER_IN", "TRANSFER_OUT");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_movements WHERE variant_id=?",
                 Integer.class, VARIANT)).isEqualTo(2);

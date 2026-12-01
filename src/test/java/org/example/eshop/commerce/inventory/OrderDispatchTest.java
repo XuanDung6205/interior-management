@@ -46,6 +46,7 @@ class OrderDispatchTest {
     @TestConfiguration
     @EnableTransactionManagement
     @Import({OrderDispatchService.class, ShipmentLifecycleService.class, ShipmentScheduleService.class,
+        OrderDispatchRepository.class, ShipmentLifecycleRepository.class, ShipmentScheduleRepository.class,
         OrderCompletionPolicy.class, OrderLifecycleService.class,
         OrderStore.class, OrderRepository.class, OrderEvidenceRepository.class, OrderAdminAccess.class, OrderLifecyclePolicy.class, AdminOrderQueryService.class,
         OrderQueryService.class, OrderCancellationService.class, JdbcOrderAuditAdapter.class, CommerceReadCache.class,
