@@ -4,14 +4,11 @@ import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.common.CommerceException;
 import org.example.eshop.commerce.port.CurrentActorPort;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -28,13 +25,13 @@ import java.util.Locale;
 public class ArticleService {
     private static final Duration PUBLIC_CACHE_TTL = Duration.ofMinutes(10);
 
-    private final JdbcTemplate jdbc;
+    private final ArticleRepository articles;
     private final CurrentActorPort actors; // Dùng để lấy userId của nhân viên đang đăng nhập làm author_id
     private final Clock clock;
     private final CommerceReadCache cache;
 
-    public ArticleService(JdbcTemplate jdbc, CurrentActorPort actors, Clock clock, CommerceReadCache cache) {
-        this.jdbc = jdbc;
+    public ArticleService(ArticleRepository articles, CurrentActorPort actors, Clock clock, CommerceReadCache cache) {
+        this.articles = articles;
         this.actors = actors;
         this.clock = clock;
         this.cache = cache;
@@ -75,30 +72,10 @@ public class ArticleService {
     private ArticlePage queryPublicList(String q, int page, int size) {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-        StringBuilder where = new StringBuilder(
-                " WHERE a.status = 'PUBLISHED' AND (a.published_at IS NULL OR a.published_at <= ?)");
-        var args = new ArrayList<Object>();
-        args.add(now);
-        if (q != null) {
-            String like = "%" + q.toLowerCase(Locale.ROOT)
+        String like = q == null ? null : "%" + q.toLowerCase(Locale.ROOT)
                     .replace("=", "==").replace("%", "=%").replace("_", "=_") + "%";
-            where.append(" AND (LOWER(a.title) LIKE ? ESCAPE '=' OR LOWER(COALESCE(a.summary, '')) LIKE ? ESCAPE '=')");
-            args.add(like);
-            args.add(like);
-        }
-
-        Long totalObj = jdbc.queryForObject("SELECT COUNT(*) FROM articles a" + where, Long.class, args.toArray());
-        long total = totalObj == null ? 0 : totalObj;
-
-        args.add(size);
-        args.add((long) page * size);
-        var items = jdbc.query("""
-                SELECT a.id, a.title, a.slug, a.summary, a.cover_image_url, a.status,
-                       COALESCE(u.full_name, u.username) AS author_name, a.published_at, a.updated_at
-                FROM articles a
-                JOIN users u ON u.id = a.author_id
-                """ + where + " ORDER BY COALESCE(a.published_at, a.created_at) DESC, a.id DESC LIMIT ? OFFSET ?",
-                ArticleService::mapSummary, args.toArray());
+        long total = articles.countPublished(now, like);
+        var items = articles.findPublished(now, like, size, (long) page * size, ArticleService::mapSummary);
 
         int totalPages = (int) Math.min(Integer.MAX_VALUE, (total + size - 1) / size);
         return new ArticlePage(items, page, size, total, totalPages);
@@ -109,14 +86,7 @@ public class ArticleService {
         String normalized = slug == null ? "" : slug.trim().toLowerCase(Locale.ROOT);
         return cache.getOrLoad(CommerceReadCache.ARTICLES, "slug:" + normalized, PUBLIC_CACHE_TTL, ArticleDetail.class, () -> {
             LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-            var rows = jdbc.query("""
-                    SELECT a.id, a.title, a.slug, a.summary, a.content, a.cover_image_url, a.status,
-                           a.seo_title, a.seo_description, COALESCE(u.full_name, u.username) AS author_name,
-                           a.published_at, a.updated_at
-                    FROM articles a
-                    JOIN users u ON u.id = a.author_id
-                    WHERE a.slug = ? AND a.status = 'PUBLISHED' AND (a.published_at IS NULL OR a.published_at <= ?)
-                    """, ArticleService::mapDetail, normalized, now);
+            var rows = articles.findPublishedBySlug(normalized, now, ArticleService::mapDetail);
             if (rows.isEmpty()) {
                 throw CommerceException.notFound("Không tìm thấy bài viết.");
             }
@@ -131,32 +101,11 @@ public class ArticleService {
         String q = ContentValidation.trimToNull(query);
         String st = ContentValidation.trimToNull(status);
 
-        StringBuilder where = new StringBuilder(" WHERE 1=1");
-        var args = new ArrayList<Object>();
-        if (q != null) {
-            String like = "%" + q.toLowerCase(Locale.ROOT)
+        String like = q == null ? null : "%" + q.toLowerCase(Locale.ROOT)
                     .replace("=", "==").replace("%", "=%").replace("_", "=_") + "%";
-            where.append(" AND (LOWER(a.title) LIKE ? ESCAPE '=' OR LOWER(a.slug) LIKE ? ESCAPE '=')");
-            args.add(like);
-            args.add(like);
-        }
-        if (st != null) {
-            where.append(" AND a.status = ?");
-            args.add(st.toUpperCase(Locale.ROOT));
-        }
-
-        Long totalObj = jdbc.queryForObject("SELECT COUNT(*) FROM articles a" + where, Long.class, args.toArray());
-        long total = totalObj == null ? 0 : totalObj;
-
-        args.add(size);
-        args.add((long) page * size);
-        var items = jdbc.query("""
-                SELECT a.id, a.title, a.slug, a.summary, a.cover_image_url, a.status,
-                       COALESCE(u.full_name, u.username) AS author_name, a.published_at, a.updated_at
-                FROM articles a
-                JOIN users u ON u.id = a.author_id
-                """ + where + " ORDER BY a.updated_at DESC, a.id DESC LIMIT ? OFFSET ?",
-                ArticleService::mapSummary, args.toArray());
+        String statusFilter = st == null ? null : st.toUpperCase(Locale.ROOT);
+        long total = articles.countForAdmin(like, statusFilter);
+        var items = articles.findForAdmin(like, statusFilter, size, (long) page * size, ArticleService::mapSummary);
 
         int totalPages = (int) Math.min(Integer.MAX_VALUE, (total + size - 1) / size);
         return new ArticlePage(items, page, size, total, totalPages);
@@ -164,14 +113,7 @@ public class ArticleService {
 
     // Lấy chi tiết bài viết theo id để admin mở form chỉnh sửa
     public ArticleDetail getAdmin(long id) {
-        var rows = jdbc.query("""
-                SELECT a.id, a.title, a.slug, a.summary, a.content, a.cover_image_url, a.status,
-                       a.seo_title, a.seo_description, COALESCE(u.full_name, u.username) AS author_name,
-                       a.published_at, a.updated_at
-                FROM articles a
-                JOIN users u ON u.id = a.author_id
-                WHERE a.id = ?
-                """, ArticleService::mapDetail, id);
+        var rows = articles.findById(id, ArticleService::mapDetail);
         if (rows.isEmpty()) {
             throw CommerceException.notFound("Không tìm thấy bài viết.");
         }
@@ -189,34 +131,16 @@ public class ArticleService {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         LocalDateTime publishedAt = resolvePublishedAt(valid.status, req.publishedAt(), now);
 
-        var keyHolder = new GeneratedKeyHolder();
+        long id;
         try {
-            jdbc.update(conn -> {
-                var ps = conn.prepareStatement("""
-                        INSERT INTO articles(author_id, title, slug, summary, content, cover_image_url,
-                                             status, seo_title, seo_description, published_at, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """, Statement.RETURN_GENERATED_KEYS);
-                ps.setLong(1, authorId);
-                ps.setString(2, valid.title);
-                ps.setString(3, valid.slug);
-                ps.setString(4, valid.summary);
-                ps.setString(5, valid.content);
-                ps.setString(6, valid.coverImageUrl);
-                ps.setString(7, valid.status);
-                ps.setString(8, valid.seoTitle);
-                ps.setString(9, valid.seoDescription);
-                ps.setObject(10, publishedAt);
-                ps.setObject(11, now);
-                ps.setObject(12, now);
-                return ps;
-            }, keyHolder);
+            id = articles.insert(authorId, valid.title, valid.slug, valid.summary, valid.content, valid.coverImageUrl,
+                    valid.status, valid.seoTitle, valid.seoDescription, publishedAt, now);
         } catch (DataIntegrityViolationException ex) {
             // Bắt lỗi unique uq_articles_slug ở DB để trả 409 Conflict dễ hiểu cho UI
             throw CommerceException.conflict("ARTICLE_SLUG_EXISTS", "Slug bài viết đã tồn tại.");
         }
         cache.evictAfterCommit(CommerceReadCache.ARTICLES);
-        return getAdmin(keyHolder.getKey().longValue());
+        return getAdmin(id);
     }
 
     // Cập nhật bài viết; nếu giữ nguyên không nhập lại publishedAt thì giữ ngày
@@ -231,14 +155,8 @@ public class ArticleService {
                 req.publishedAt() != null ? req.publishedAt() : fallback, now);
 
         try {
-            jdbc.update("""
-                    UPDATE articles
-                    SET title = ?, slug = ?, summary = ?, content = ?, cover_image_url = ?,
-                        status = ?, seo_title = ?, seo_description = ?, published_at = ?, updated_at = ?
-                    WHERE id = ?
-                    """,
-                    valid.title, valid.slug, valid.summary, valid.content, valid.coverImageUrl,
-                    valid.status, valid.seoTitle, valid.seoDescription, publishedAt, now, id);
+            articles.update(id, valid.title, valid.slug, valid.summary, valid.content, valid.coverImageUrl,
+                    valid.status, valid.seoTitle, valid.seoDescription, publishedAt, now);
         } catch (DataIntegrityViolationException ex) {
             throw CommerceException.conflict("ARTICLE_SLUG_EXISTS", "Slug bài viết đã tồn tại.");
         }
@@ -248,7 +166,7 @@ public class ArticleService {
 
     @Transactional
     public void delete(long id) {
-        int affected = jdbc.update("DELETE FROM articles WHERE id = ?", id);
+        int affected = articles.delete(id);
         if (affected == 0) {
             throw CommerceException.notFound("Không tìm thấy bài viết.");
         }

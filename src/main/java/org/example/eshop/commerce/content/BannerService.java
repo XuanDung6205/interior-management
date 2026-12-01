@@ -2,15 +2,12 @@ package org.example.eshop.commerce.content;
 
 import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.common.CommerceException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -28,12 +25,12 @@ public class BannerService {
     private static final Duration PUBLIC_CACHE_TTL = Duration.ofMinutes(10);
     private static final TypeReference<List<BannerView>> BANNER_LIST_TYPE = new TypeReference<>() {};
 
-    private final JdbcTemplate jdbc;
+    private final BannerRepository banners;
     private final Clock clock;
     private final CommerceReadCache cache;
 
-    public BannerService(JdbcTemplate jdbc, Clock clock, CommerceReadCache cache) {
-        this.jdbc = jdbc;
+    public BannerService(BannerRepository banners, Clock clock, CommerceReadCache cache) {
+        this.banners = banners;
         this.clock = clock;
         this.cache = cache;
     }
@@ -63,16 +60,7 @@ public class BannerService {
         return cache.getOrLoad(CommerceReadCache.BANNERS, normalized, PUBLIC_CACHE_TTL, BANNER_LIST_TYPE, () -> {
             // Quy ước dự án: cột DATETIME(6) trong MariaDB lưu theo giờ UTC
             LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-            return jdbc.query("""
-                    SELECT id, title, subtitle, image_url, mobile_image_url, alt_text, target_url,
-                           placement, sort_order, is_active, starts_at, ends_at, updated_at
-                    FROM banners
-                    WHERE placement = ? AND is_active = TRUE
-                      AND (starts_at IS NULL OR starts_at <= ?)
-                      AND (ends_at IS NULL OR ends_at > ?)
-                    ORDER BY sort_order ASC, id ASC
-                    LIMIT 20
-                    """, BannerService::mapRow, normalized, now, now);
+            return banners.findVisible(normalized, now, BannerService::mapRow);
         });
     }
 
@@ -82,32 +70,12 @@ public class BannerService {
         String q = ContentValidation.trimToNull(query);
         String p = ContentValidation.trimToNull(placement);
 
-        StringBuilder where = new StringBuilder(" WHERE 1=1");
-        var args = new ArrayList<Object>();
-        if (q != null) {
-            // Escape ký tự đặc biệt của LIKE để người dùng gõ % hoặc _ không bị tìm sai
-            String like = "%" + q.toLowerCase(Locale.ROOT)
+        // Escape ký tự đặc biệt của LIKE để người dùng gõ % hoặc _ không bị tìm sai
+        String like = q == null ? null : "%" + q.toLowerCase(Locale.ROOT)
                     .replace("=", "==").replace("%", "=%").replace("_", "=_") + "%";
-            where.append(" AND (LOWER(title) LIKE ? ESCAPE '=' OR LOWER(COALESCE(subtitle, '')) LIKE ? ESCAPE '=')");
-            args.add(like);
-            args.add(like);
-        }
-        if (p != null) {
-            where.append(" AND placement = ?");
-            args.add(p.toUpperCase(Locale.ROOT));
-        }
-
-        Long totalObj = jdbc.queryForObject("SELECT COUNT(*) FROM banners" + where, Long.class, args.toArray());
-        long total = totalObj == null ? 0 : totalObj;
-
-        args.add(size);
-        args.add((long) page * size); // OFFSET = page * size
-        var items = jdbc.query("""
-                SELECT id, title, subtitle, image_url, mobile_image_url, alt_text, target_url,
-                       placement, sort_order, is_active, starts_at, ends_at, updated_at
-                FROM banners
-                """ + where + " ORDER BY placement ASC, sort_order ASC, id DESC LIMIT ? OFFSET ?",
-                BannerService::mapRow, args.toArray());
+        String placementFilter = p == null ? null : p.toUpperCase(Locale.ROOT);
+        long total = banners.countForAdmin(like, placementFilter);
+        var items = banners.findForAdmin(like, placementFilter, size, (long) page * size, BannerService::mapRow);
 
         int totalPages = (int) Math.min(Integer.MAX_VALUE, (total + size - 1) / size);
         return new BannerPage(items, page, size, total, totalPages);
@@ -115,11 +83,7 @@ public class BannerService {
 
     // Lấy chi tiết 1 banner theo id, không có thì báo 404
     public BannerView getAdmin(long id) {
-        var rows = jdbc.query("""
-                SELECT id, title, subtitle, image_url, mobile_image_url, alt_text, target_url,
-                       placement, sort_order, is_active, starts_at, ends_at, updated_at
-                FROM banners WHERE id = ?
-                """, BannerService::mapRow, id);
+        var rows = banners.findById(id, BannerService::mapRow);
         if (rows.isEmpty()) {
             throw CommerceException.notFound("Không tìm thấy banner.");
         }
@@ -131,32 +95,11 @@ public class BannerService {
     public BannerView create(BannerSaveRequest req) {
         var data = validate(req);
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        var keyHolder = new GeneratedKeyHolder(); // Hứng khóa chính AUTO_INCREMENT sau khi INSERT
-
-        jdbc.update(conn -> {
-            var ps = conn.prepareStatement("""
-                    INSERT INTO banners(title, subtitle, image_url, mobile_image_url, alt_text, target_url,
-                                        placement, sort_order, is_active, starts_at, ends_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, Statement.RETURN_GENERATED_KEYS);
-            ps.setString(1, data.title);
-            ps.setString(2, data.subtitle);
-            ps.setString(3, data.imageUrl);
-            ps.setString(4, data.mobileImageUrl);
-            ps.setString(5, data.altText);
-            ps.setString(6, data.targetUrl);
-            ps.setString(7, data.placement);
-            ps.setInt(8, data.sortOrder);
-            ps.setBoolean(9, data.active);
-            ps.setObject(10, toUtcDateTime(req.startsAt()));
-            ps.setObject(11, toUtcDateTime(req.endsAt()));
-            ps.setObject(12, now);
-            ps.setObject(13, now);
-            return ps;
-        }, keyHolder);
+        long id = banners.insert(data.title, data.subtitle, data.imageUrl, data.mobileImageUrl, data.altText, data.targetUrl,
+                data.placement, data.sortOrder, data.active, toUtcDateTime(req.startsAt()), toUtcDateTime(req.endsAt()), now);
 
         cache.evictAfterCommit(CommerceReadCache.BANNERS);
-        return getAdmin(keyHolder.getKey().longValue());
+        return getAdmin(id);
     }
 
     // Cập nhật banner theo id
@@ -166,16 +109,8 @@ public class BannerService {
         var data = validate(req);
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-        jdbc.update("""
-                UPDATE banners
-                SET title = ?, subtitle = ?, image_url = ?, mobile_image_url = ?, alt_text = ?,
-                    target_url = ?, placement = ?, sort_order = ?, is_active = ?,
-                    starts_at = ?, ends_at = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                data.title, data.subtitle, data.imageUrl, data.mobileImageUrl, data.altText,
-                data.targetUrl, data.placement, data.sortOrder, data.active,
-                toUtcDateTime(req.startsAt()), toUtcDateTime(req.endsAt()), now, id);
+        banners.update(id, data.title, data.subtitle, data.imageUrl, data.mobileImageUrl, data.altText, data.targetUrl,
+                data.placement, data.sortOrder, data.active, toUtcDateTime(req.startsAt()), toUtcDateTime(req.endsAt()), now);
         cache.evictAfterCommit(CommerceReadCache.BANNERS);
         return getAdmin(id);
     }
@@ -183,7 +118,7 @@ public class BannerService {
     // Xóa hẳn banner (bảng banners không có FK tham chiếu từ đơn hàng)
     @Transactional
     public void delete(long id) {
-        int affected = jdbc.update("DELETE FROM banners WHERE id = ?", id);
+        int affected = banners.delete(id);
         if (affected == 0) {
             throw CommerceException.notFound("Không tìm thấy banner.");
         }

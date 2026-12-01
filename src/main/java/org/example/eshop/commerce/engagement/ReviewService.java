@@ -4,15 +4,11 @@ import org.example.eshop.commerce.common.CommerceException;
 import org.example.eshop.commerce.content.ContentValidation;
 import org.example.eshop.commerce.port.CurrentActorPort;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -31,14 +27,12 @@ public class ReviewService {
     private static final Set<String> MODERATION_STATUSES = Set.of("PENDING", "APPROVED", "REJECTED", "HIDDEN");
     private static final int MAX_IMAGES = 5;
 
-    private final JdbcTemplate jdbc;
-    private final NamedParameterJdbcTemplate namedJdbc;
+    private final ReviewRepository reviews;
     private final CurrentActorPort actors;
     private final Clock clock;
 
-    public ReviewService(JdbcTemplate jdbc, NamedParameterJdbcTemplate namedJdbc, CurrentActorPort actors, Clock clock) {
-        this.jdbc = jdbc;
-        this.namedJdbc = namedJdbc;
+    public ReviewService(ReviewRepository reviews, CurrentActorPort actors, Clock clock) {
+        this.reviews = reviews;
         this.actors = actors;
         this.clock = clock;
     }
@@ -70,27 +64,11 @@ public class ReviewService {
     // Lấy danh sách đánh giá đã duyệt (APPROVED) của 1 sản phẩm kèm điểm trung bình
     public ProductReviewsResponse listForProduct(long productId, int page, int size) {
         ContentValidation.checkPage(page, size, null);
-        var stats = jdbc.queryForMap("""
-                SELECT COUNT(*) AS cnt, COALESCE(AVG(rating), 0) AS avg_rating
-                FROM reviews
-                WHERE product_id = ? AND status = 'APPROVED'
-                """, productId);
+        var stats = reviews.findApprovedStats(productId);
         long total = ((Number) stats.get("cnt")).longValue();
         double avg = Math.round(((Number) stats.get("avg_rating")).doubleValue() * 10.0) / 10.0;
 
-        var rows = jdbc.query("""
-                SELECT r.id, r.order_id, r.order_item_id, r.product_id, p.name AS product_name,
-                       COALESCE(u.full_name, u.username) AS author_name, r.rating, r.title, r.content,
-                       r.status, r.staff_reply, COALESCE(rep.full_name, rep.username) AS replied_by_name,
-                       r.replied_at, r.created_at
-                FROM reviews r
-                JOIN products p ON p.id = r.product_id
-                JOIN users u ON u.id = r.user_id
-                LEFT JOIN users rep ON rep.id = r.replied_by
-                WHERE r.product_id = ? AND r.status = 'APPROVED'
-                ORDER BY r.created_at DESC, r.id DESC
-                LIMIT ? OFFSET ?
-                """, ReviewService::mapRaw, productId, size, (long) page * size);
+        var rows = reviews.findApproved(productId, size, (long) page * size, ReviewService::mapRaw);
 
         int totalPages = (int) Math.min(Integer.MAX_VALUE, (total + size - 1) / size);
         return new ProductReviewsResponse(productId, avg, total, attachImages(rows), page, size, totalPages);
@@ -99,21 +77,7 @@ public class ReviewService {
     // Danh sách sản phẩm khách đã nhận hàng thành công và chưa viết đánh giá
     public List<EligibleItemView> listEligibleForCurrentUser() {
         long userId = requireUser();
-        return jdbc.query("""
-                SELECT o.id AS order_id, o.order_number, oi.id AS order_item_id, oi.product_id,
-                       oi.product_name, oi.variant_name, oi.image_url, o.placed_at
-                FROM order_items oi
-                JOIN orders o ON o.id = oi.order_id
-                WHERE o.user_id = ?
-                  AND EXISTS (SELECT 1 FROM shipment_items si
-                              JOIN shipments s ON s.id = si.shipment_id AND s.order_id = si.order_id
-                              WHERE si.order_item_id = oi.id AND si.order_id = o.id AND si.quantity > 0
-                                AND s.status = 'DELIVERED' AND s.delivered_at IS NOT NULL
-                                AND s.delivered_at <= ?)
-                  AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.order_item_id = oi.id)
-                ORDER BY o.placed_at DESC, oi.id DESC
-                LIMIT 50
-                """, (rs, row) -> new EligibleItemView(
+        return reviews.findEligibleItems(userId, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC), (rs, row) -> new EligibleItemView(
                 rs.getLong("order_id"),
                 rs.getString("order_number"),
                 rs.getLong("order_item_id"),
@@ -121,25 +85,13 @@ public class ReviewService {
                 rs.getString("product_name"),
                 rs.getString("variant_name"),
                 rs.getString("image_url"),
-                toIso(rs.getTimestamp("placed_at"))), userId, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+                toIso(rs.getTimestamp("placed_at"))));
     }
 
     // Danh sách đánh giá mà user hiện tại đã gửi (thấy được cả trạng thái PENDING/APPROVED/HIDDEN)
     public List<ReviewView> listMine() {
         long userId = requireUser();
-        var rows = jdbc.query("""
-                SELECT r.id, r.order_id, r.order_item_id, r.product_id, p.name AS product_name,
-                       COALESCE(u.full_name, u.username) AS author_name, r.rating, r.title, r.content,
-                       r.status, r.staff_reply, COALESCE(rep.full_name, rep.username) AS replied_by_name,
-                       r.replied_at, r.created_at
-                FROM reviews r
-                JOIN products p ON p.id = r.product_id
-                JOIN users u ON u.id = r.user_id
-                LEFT JOIN users rep ON rep.id = r.replied_by
-                WHERE r.user_id = ?
-                ORDER BY r.created_at DESC, r.id DESC
-                LIMIT 50
-                """, ReviewService::mapRaw, userId);
+        var rows = reviews.findByUser(userId, ReviewService::mapRaw);
         return attachImages(rows);
     }
 
@@ -177,25 +129,12 @@ public class ReviewService {
         ContentValidation.throwIfErrors(errors);
 
         // Kiểm tra dòng đơn có tồn tại, đúng chủ đơn và đã giao hàng hay chưa
-        var items = jdbc.query("""
-                SELECT oi.id, oi.order_id, oi.product_id, o.user_id,
-                       EXISTS (SELECT 1 FROM shipment_items si
-                               JOIN shipments s ON s.id = si.shipment_id AND s.order_id = si.order_id
-                               WHERE si.order_item_id = oi.id AND si.order_id = o.id AND si.quantity > 0
-                                 AND s.status = 'DELIVERED' AND s.delivered_at IS NOT NULL
-                                 AND s.delivered_at <= ?) AS delivered
-                FROM order_items oi
-                JOIN orders o ON o.id = oi.order_id
-                WHERE oi.id = ?
-                """, (rs, row) -> new OrderItemCheck(
-                rs.getLong("id"), rs.getLong("order_id"), rs.getLong("product_id"),
-                rs.getObject("user_id") == null ? null : rs.getLong("user_id"),
-                rs.getBoolean("delivered")), LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC), req.orderItemId());
+        var items = reviews.findOrderItemForReview(req.orderItemId(), LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
 
         if (items.isEmpty()) {
             throw CommerceException.notFound("Không tìm thấy dòng đơn hàng.");
         }
-        OrderItemCheck item = items.get(0);
+        ReviewRepository.OrderItemCheck item = items.get(0);
         if (!Long.valueOf(userId).equals(item.userId())) {
             throw CommerceException.forbidden("Bạn không có quyền đánh giá đơn hàng của người khác.");
         }
@@ -204,35 +143,16 @@ public class ReviewService {
         }
 
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        var keyHolder = new GeneratedKeyHolder();
+        long reviewId;
         try {
-            jdbc.update(conn -> {
-                var ps = conn.prepareStatement("""
-                        INSERT INTO reviews(user_id, order_item_id, order_id, product_id,
-                                            rating, title, content, status, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
-                        """, Statement.RETURN_GENERATED_KEYS);
-                ps.setLong(1, userId);
-                ps.setLong(2, item.orderItemId());
-                ps.setLong(3, item.orderId());
-                ps.setLong(4, item.productId());
-                ps.setInt(5, req.rating());
-                ps.setString(6, title);
-                ps.setString(7, content);
-                ps.setObject(8, now);
-                ps.setObject(9, now);
-                return ps;
-            }, keyHolder);
+            reviewId = reviews.insertReview(userId, item, req.rating(), title, content, now);
         } catch (DataIntegrityViolationException ex) {
             // Ràng buộc uq_reviews_order_item đảm bảo mỗi dòng đơn chỉ được đánh giá 1 lần
             throw CommerceException.conflict("REVIEW_ALREADY_EXISTS", "Sản phẩm trong đơn này đã được bạn đánh giá.");
         }
 
-        long reviewId = keyHolder.getKey().longValue();
         for (int i = 0; i < safeImages.size(); i++) {
-            jdbc.update(
-                    "INSERT INTO review_images(review_id, url, alt_text, sort_order) VALUES (?, ?, ?, ?)",
-                    reviewId, safeImages.get(i), title, i);
+            reviews.insertImage(reviewId, safeImages.get(i), title, i);
         }
         return getById(reviewId);
     }
@@ -243,41 +163,11 @@ public class ReviewService {
         String st = ContentValidation.trimToNull(status);
         String q = ContentValidation.trimToNull(query);
 
-        StringBuilder where = new StringBuilder(" WHERE 1=1");
-        var args = new ArrayList<Object>();
-        if (st != null) {
-            where.append(" AND r.status = ?");
-            args.add(st.toUpperCase(Locale.ROOT));
-        }
-        if (q != null) {
-            String like = "%" + q.toLowerCase(Locale.ROOT)
-                    .replace("=", "==").replace("%", "=%").replace("_", "=_") + "%";
-            where.append(" AND (LOWER(p.name) LIKE ? ESCAPE '=' OR LOWER(r.content) LIKE ? ESCAPE '=' OR LOWER(COALESCE(u.full_name, u.username)) LIKE ? ESCAPE '=')");
-            args.add(like);
-            args.add(like);
-            args.add(like);
-        }
-
-        Long totalObj = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM reviews r
-                JOIN products p ON p.id = r.product_id
-                JOIN users u ON u.id = r.user_id
-                """ + where, Long.class, args.toArray());
-        long total = totalObj == null ? 0 : totalObj;
-
-        args.add(size);
-        args.add((long) page * size);
-        var rows = jdbc.query("""
-                SELECT r.id, r.order_id, r.order_item_id, r.product_id, p.name AS product_name,
-                       COALESCE(u.full_name, u.username) AS author_name, r.rating, r.title, r.content,
-                       r.status, r.staff_reply, COALESCE(rep.full_name, rep.username) AS replied_by_name,
-                       r.replied_at, r.created_at
-                FROM reviews r
-                JOIN products p ON p.id = r.product_id
-                JOIN users u ON u.id = r.user_id
-                LEFT JOIN users rep ON rep.id = r.replied_by
-                """ + where + " ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?",
-                ReviewService::mapRaw, args.toArray());
+        String statusFilter = st == null ? null : st.toUpperCase(Locale.ROOT);
+        String like = q == null ? null : "%" + q.toLowerCase(Locale.ROOT)
+                .replace("=", "==").replace("%", "=%").replace("_", "=_") + "%";
+        long total = reviews.countForModeration(statusFilter, like);
+        var rows = reviews.findForModeration(statusFilter, like, size, (long) page * size, ReviewService::mapRaw);
 
         int totalPages = (int) Math.min(Integer.MAX_VALUE, (total + size - 1) / size);
         return new ReviewPage(attachImages(rows), page, size, total, totalPages);
@@ -304,29 +194,15 @@ public class ReviewService {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         // Nếu có nhập phản hồi mới thì ghi nhận người trả lời và thời điểm phản hồi
         if (reply != null) {
-            jdbc.update("""
-                    UPDATE reviews
-                    SET status = ?, staff_reply = ?, replied_by = ?, replied_at = ?, updated_at = ?
-                    WHERE id = ?
-                    """, status, reply, staffId, now, now, reviewId);
+            reviews.updateStatusWithReply(reviewId, status, reply, staffId, now);
         } else {
-            jdbc.update("UPDATE reviews SET status = ?, updated_at = ? WHERE id = ?", status, now, reviewId);
+            reviews.updateStatus(reviewId, status, now);
         }
         return getById(reviewId);
     }
 
     private ReviewView getById(long id) {
-        var rows = jdbc.query("""
-                SELECT r.id, r.order_id, r.order_item_id, r.product_id, p.name AS product_name,
-                       COALESCE(u.full_name, u.username) AS author_name, r.rating, r.title, r.content,
-                       r.status, r.staff_reply, COALESCE(rep.full_name, rep.username) AS replied_by_name,
-                       r.replied_at, r.created_at
-                FROM reviews r
-                JOIN products p ON p.id = r.product_id
-                JOIN users u ON u.id = r.user_id
-                LEFT JOIN users rep ON rep.id = r.replied_by
-                WHERE r.id = ?
-                """, ReviewService::mapRaw, id);
+        var rows = reviews.findById(id, ReviewService::mapRaw);
         if (rows.isEmpty()) {
             throw CommerceException.notFound("Không tìm thấy đánh giá.");
         }
@@ -340,12 +216,7 @@ public class ReviewService {
         }
         var ids = rows.stream().map(ReviewView::id).toList();
         var grouped = new LinkedHashMap<Long, List<ReviewImageView>>();
-        namedJdbc.query("""
-                SELECT id, review_id, url, alt_text, sort_order
-                FROM review_images
-                WHERE review_id IN (:ids)
-                ORDER BY sort_order ASC, id ASC
-                """, Map.of("ids", ids), rs -> {
+        reviews.forEachImage(ids, rs -> {
             long revId = rs.getLong("review_id");
             grouped.computeIfAbsent(revId, k -> new ArrayList<>())
                     .add(new ReviewImageView(rs.getLong("id"), rs.getString("url"),
@@ -370,9 +241,6 @@ public class ReviewService {
         }
         return userId;
     }
-
-    private record OrderItemCheck(
-            long orderItemId, long orderId, long productId, Long userId, boolean delivered) {}
 
     private static String toIso(Timestamp ts) {
         return ts == null ? null : ts.toLocalDateTime().atOffset(ZoneOffset.UTC).toString();
