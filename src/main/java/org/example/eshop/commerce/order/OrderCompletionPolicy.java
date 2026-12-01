@@ -1,7 +1,7 @@
 package org.example.eshop.commerce.order;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.example.eshop.commerce.order.OrderEvidenceRepository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -21,49 +21,21 @@ import java.util.Map;
 @Service
 @Transactional(readOnly=true)
 public class OrderCompletionPolicy {
-    private final JdbcTemplate jdbc;
-    public OrderCompletionPolicy(JdbcTemplate jdbc) {this.jdbc=jdbc;}
+    private final OrderEvidenceRepository evidence;
+    public OrderCompletionPolicy(OrderEvidenceRepository evidence) {this.evidence=evidence;}
 
     public record Evaluation(boolean eligible,List<String> reasons) {
         public Evaluation {reasons=List.copyOf(reasons);}
     }
 
     public Evaluation evaluate(long orderId) {
-        var headers=jdbc.query("SELECT grand_total,assembly_requested FROM orders WHERE id=?",
-            (rs,row) -> new Header(rs.getBigDecimal("grand_total"),rs.getBoolean("assembly_requested")),orderId);
-        if(headers.isEmpty())throw CommerceException.notFound("Không tìm thấy đơn hàng.");
-        Header header=headers.get(0);
-        var lines=jdbc.query("SELECT id,sku,quantity,assembly_required FROM order_items WHERE order_id=? ORDER BY id",
-            (rs,row) -> new Line(rs.getLong("id"),rs.getString("sku"),rs.getInt("quantity"),rs.getBoolean("assembly_required")),orderId);
-        BigDecimal netCollected=jdbc.queryForObject("""
-            SELECT COALESCE((SELECT SUM(amount) FROM payments WHERE order_id=? AND status='SUCCEEDED'),0)
-                 - COALESCE((SELECT SUM(amount) FROM refunds WHERE order_id=? AND status IN ('PENDING','SUCCEEDED')),0)
-            """,BigDecimal.class,orderId,orderId);
-        var shipments=jdbc.query("""
-            SELECT id,status,delivered_at,installation_required,installation_status,
-                   installation_completed_at,installation_staff_id
-            FROM shipments WHERE order_id=? AND status<>'CANCELLED' ORDER BY id
-            """,(rs,row) -> new Shipment(rs.getLong("id"),rs.getString("status"),rs.getTimestamp("delivered_at")!=null,
-                rs.getBoolean("installation_required"),rs.getString("installation_status"),
-                rs.getTimestamp("installation_completed_at")!=null,rs.getObject("installation_staff_id")!=null),orderId);
-        var allocations=jdbc.query("""
-            SELECT shipment_id,order_item_id,quantity FROM shipment_items
-            WHERE order_id=? ORDER BY shipment_id,order_item_id,id
-            """,(rs,row) -> new Allocation(rs.getLong("shipment_id"),rs.getLong("order_item_id"),rs.getInt("quantity")),orderId);
-        var reservations=new LinkedHashMap<Long,ReservationEvidence>();
-        jdbc.query("""
-            SELECT r.order_item_id,SUM(r.fulfilled_quantity) AS fulfilled,SUM(r.remaining_quantity) AS remaining
-            FROM inventory_reservations r JOIN order_items i ON i.id=r.order_item_id
-            WHERE i.order_id=? GROUP BY r.order_item_id
-            """,rs -> {
-                reservations.put(rs.getLong("order_item_id"),new ReservationEvidence(rs.getBigDecimal("fulfilled"),rs.getBigDecimal("remaining")));
-            },orderId);
-        var movements=new LinkedHashMap<Long,BigDecimal>();
-        jdbc.query("""
-            SELECT m.order_item_id,SUM(m.quantity_delta) AS quantity
-            FROM inventory_movements m JOIN order_items i ON i.id=m.order_item_id
-            WHERE i.order_id=? AND m.movement_type='SHIPMENT' GROUP BY m.order_item_id
-            """,rs -> {movements.put(rs.getLong("order_item_id"),rs.getBigDecimal("quantity"));},orderId);
+        Header header=evidence.findHeader(orderId).orElseThrow(()->CommerceException.notFound("Không tìm thấy đơn hàng."));
+        var lines=evidence.findLines(orderId);
+        BigDecimal netCollected=evidence.netCollected(orderId);
+        var shipments=evidence.findShipments(orderId);
+        var allocations=evidence.findAllocations(orderId);
+        var reservations=evidence.findReservations(orderId);
+        var movements=evidence.findShipmentMovements(orderId);
 
         var reasons=new ArrayList<String>();
         if(lines.isEmpty())reasons.add("Đơn hàng chưa có sản phẩm.");
@@ -108,12 +80,4 @@ public class OrderCompletionPolicy {
         return new Evaluation(reasons.isEmpty(),reasons);
     }
 
-    private record Header(BigDecimal grandTotal,boolean assemblyRequested) {}
-    private record Line(long id,String sku,int quantity,boolean assemblyRequired) {}
-    private record Allocation(long shipmentId,long lineId,int quantity) {}
-    private record ReservationEvidence(BigDecimal fulfilled,BigDecimal remaining) {}
-    private record Shipment(long id,String status,boolean deliveredAt,boolean installationRequired,String installationStatus,boolean installationCompletedAt,boolean installer) {
-        boolean delivered() {return "DELIVERED".equals(status) && deliveredAt;}
-        boolean installed() {return installationRequired && "COMPLETED".equals(installationStatus) && installationCompletedAt && installer;}
-    }
 }

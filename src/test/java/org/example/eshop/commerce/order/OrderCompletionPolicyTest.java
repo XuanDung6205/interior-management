@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL",matches=".*furniture_shop_test_ord_policy_.*")
 class OrderCompletionPolicyTest {
     static final long USER=920001,ORDER=920001,LINE=920001,VARIANT=920001,WAREHOUSE=920001,SHIPMENT=920001,PAYMENT=920001;
-    @TestConfiguration @EnableTransactionManagement @Import(OrderCompletionPolicy.class)
+    @TestConfiguration @EnableTransactionManagement @Import({OrderCompletionPolicy.class, OrderEvidenceRepository.class})
     static class Config {
         @Bean CountingDataSource dataSource() {
             return new CountingDataSource(new DriverManagerDataSource(System.getenv("COMMERCE_TEST_DB_URL"),System.getenv().getOrDefault("DB_USERNAME","root"),System.getenv("DB_PASSWORD")));
