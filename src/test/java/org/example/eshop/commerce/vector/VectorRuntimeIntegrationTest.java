@@ -163,7 +163,7 @@ class VectorRuntimeIntegrationTest {
     @AfterAll static void closeFixture() { if(fixture!=null) { fixture.stop(0); fixtureThreads.shutdownNow(); } }
     JsonNode json(MvcResult result) throws Exception { return mapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)); }
     long eventId() { return jdbc.queryForObject("SELECT id FROM commerce_vector_reindex_outbox WHERE product_id=48001 ORDER BY id DESC LIMIT 1",Long.class); }
-    VectorRuntime restarted() { return new VectorRuntime(jdbc,catalog,clock,settings,embeddings,transactions); }
+    VectorRuntime restarted() { return new VectorRuntime(new VectorOutboxRepository(jdbc),catalog,clock,settings,embeddings,transactions); }
     void activateAll() { jdbc.update("UPDATE products SET status='ACTIVE' WHERE id BETWEEN 48001 AND 48003"); }
     void advance(long seconds) { NOW.updateAndGet(time -> time.plusSeconds(seconds)); }
 
@@ -295,9 +295,9 @@ class VectorRuntimeIntegrationTest {
         mvc.perform(post("/api/admin/operations/vector/run").with(user(admin)).contentType("application/json").content("{}")).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/operations/vector/reindex").with(user(admin)).with(csrf()).contentType("application/json").content("{\"afterId\":0,\"limit\":101}")).andExpect(status().isBadRequest());
         mvc.perform(post("/api/admin/operations/vector/events/1/retry").with(user(customer)).with(csrf()).contentType("application/json").content("{\"reason\":\"retry\"}")).andExpect(status().isForbidden());
-        var disabled=new VectorRuntime(jdbc,catalog,clock,new VectorSettings(false,"",5,60,8),embeddings,transactions);
+        var disabled=new VectorRuntime(new VectorOutboxRepository(jdbc),catalog,clock,new VectorSettings(false,"",5,60,8),embeddings,transactions);
         assertEquals("VECTOR_DISABLED",assertThrows(org.example.eshop.commerce.common.CommerceException.class,disabled::runBatch).getCode());
-        var missingKey=new VectorRuntime(jdbc,catalog,clock,new VectorSettings(true,"",5,60,8),embeddings,transactions);
+        var missingKey=new VectorRuntime(new VectorOutboxRepository(jdbc),catalog,clock,new VectorSettings(true,"",5,60,8),embeddings,transactions);
         assertEquals("VECTOR_NOT_CONFIGURED",assertThrows(org.example.eshop.commerce.common.CommerceException.class,missingKey::runBatch).getCode());
         assertEquals(0,REQUESTS.get());
     }

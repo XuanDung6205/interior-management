@@ -3,8 +3,6 @@ package org.example.eshop.commerce.catalog;
 import org.example.eshop.commerce.common.CommerceException;
 import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.port.CurrentActorPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -15,18 +13,18 @@ import static org.example.eshop.commerce.catalog.CatalogRequests.*;
 @Service
 public class CatalogAdminService {
     private static final Set<String> KINDS=Set.of("categories","rooms","brands","materials","collections");
-    private final JdbcTemplate jdbc;
+    private final CatalogAdminRepository repository;
     private final CatalogCache cache;
     private final CommerceReadCache readCache;
     private final CurrentActorPort actor;
     private final ObjectMapper mapper;
-    public CatalogAdminService(JdbcTemplate jdbc,CatalogCache cache,CommerceReadCache readCache,CurrentActorPort actor,ObjectMapper mapper) {
-        this.jdbc=jdbc; this.cache=cache; this.readCache=readCache; this.actor=actor; this.mapper=mapper;
+    public CatalogAdminService(CatalogAdminRepository repository,CatalogCache cache,CommerceReadCache readCache,CurrentActorPort actor,ObjectMapper mapper) {
+        this.repository=repository; this.cache=cache; this.readCache=readCache; this.actor=actor; this.mapper=mapper;
     }
     public Map<String,Object> options() {
         var result=new LinkedHashMap<String,Object>();
         for(String kind:List.of("categories","rooms","brands","materials","collections")) {
-            var rows=jdbc.queryForList("SELECT * FROM "+kind+" ORDER BY name,id").stream().map(this::camel).toList();
+            var rows=repository.findTaxonomies(kind).stream().map(this::camel).toList();
             result.put(kind,rows);
         }
         return result;
@@ -34,22 +32,20 @@ public class CatalogAdminService {
     public Object products(String query,int page,int size) {
         if(page<0 || size<1 || size>100 || query.length()>200) throw CommerceException.badRequest("INVALID_PAGE","Bộ lọc hoặc trang không hợp lệ.");
         String pattern="%"+query.trim().replace("=","==").replace("%","=%").replace("_","=_")+"%";
-        String where=" WHERE p.name LIKE ? ESCAPE '=' OR p.slug LIKE ? ESCAPE '=' OR EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.sku LIKE ? ESCAPE '=')";
-        long count=jdbc.queryForObject("SELECT COUNT(*) FROM products p"+where,Long.class,pattern,pattern,pattern);
-        return Map.of("items",jdbc.queryForList("SELECT p.id,p.name,p.slug,p.status,p.version,c.name AS categoryName FROM products p JOIN categories c ON c.id=p.category_id"+where+" ORDER BY p.id DESC LIMIT ? OFFSET ?",pattern,pattern,pattern,size,(long)page*size),"page",page,"size",size,"totalElements",count,"totalPages",(count+size-1)/size);
+        long count=repository.countProducts(pattern);
+        return Map.of("items",repository.findProducts(pattern,size,(long)page*size),"page",page,"size",size,"totalElements",count,"totalPages",(count+size-1)/size);
     }
     @Transactional(readOnly=true)
     public Map<String,Object> product(long id) {
-        var rows=jdbc.queryForList("SELECT * FROM products WHERE id=?",id);
+        var rows=repository.findProductRow(id);
         if(rows.isEmpty()) throw CommerceException.notFound("Không tìm thấy sản phẩm.");
         var p=camel(rows.get(0));
-        p.put("roomIds",jdbc.queryForList("SELECT room_id FROM product_rooms WHERE product_id=? ORDER BY room_id",Long.class,id));
-        p.put("collectionIds",jdbc.queryForList("SELECT collection_id FROM collection_products WHERE product_id=? ORDER BY collection_id",Long.class,id));
-        var materials=new HashMap<Long,List<Long>>();
-        jdbc.query("SELECT vm.variant_id,vm.material_id FROM variant_materials vm JOIN product_variants v ON v.id=vm.variant_id WHERE v.product_id=?",rs->{ materials.computeIfAbsent(rs.getLong(1),k->new ArrayList<>()).add(rs.getLong(2)); },id);
-        p.put("variants",jdbc.queryForList("SELECT * FROM product_variants WHERE product_id=? ORDER BY id",id).stream().map(row->{ var v=camel(row); v.put("materialIds",materials.getOrDefault(((Number)row.get("id")).longValue(),List.of()).stream().distinct().toList()); return v; }).toList());
-        p.put("images",jdbc.queryForList("SELECT * FROM product_images WHERE product_id=? ORDER BY sort_order,id",id).stream().map(this::camel).toList());
-        p.put("specifications",jdbc.queryForList("SELECT * FROM product_specifications WHERE product_id=? ORDER BY sort_order,id",id).stream().map(this::camel).toList());
+        p.put("roomIds",repository.findRoomIds(id));
+        p.put("collectionIds",repository.findCollectionIds(id));
+        var materials=repository.findVariantMaterials(id);
+        p.put("variants",repository.findVariants(id).stream().map(row->{ var v=camel(row); v.put("materialIds",materials.getOrDefault(((Number)row.get("id")).longValue(),List.of()).stream().distinct().toList()); return v; }).toList());
+        p.put("images",repository.findImages(id).stream().map(this::camel).toList());
+        p.put("specifications",repository.findSpecifications(id).stream().map(this::camel).toList());
         return p;
     }
     private Map<String,Object> camel(Map<String,Object> row) {
@@ -75,30 +71,23 @@ public class CatalogAdminService {
             if(!Set.of("https","http").contains(url.getScheme()) || url.getHost()==null || url.getUserInfo()!=null) throw new IllegalArgumentException();
         } catch(RuntimeException ex) { throw CommerceException.invalid(Map.of("imageUrl","Ảnh phải dùng /images/... hoặc URL HTTP(S) hợp lệ.")); }
     }
-    private long insert(String table,Map<String,Object> values) {
-        return new SimpleJdbcInsert(jdbc).withTableName(table).usingColumns(values.keySet().toArray(String[]::new)).usingGeneratedKeyColumns("id").executeAndReturnKey(values).longValue();
-    }
-    private void update(String table,long id,Map<String,Object> values) {
-        var assignments=new ArrayList<String>(); var args=new ArrayList<Object>();
-        values.forEach((key,value)->{assignments.add(key+"=?");args.add(value);}); args.add(id);
-        jdbc.update("UPDATE "+table+" SET "+String.join(",",assignments)+" WHERE id=?",args.toArray());
-    }
+    private long insert(String table,Map<String,Object> values) { return repository.insert(table,values); }
+    private void update(String table,long id,Map<String,Object> values) { repository.update(table,id,values); }
     private void reference(String table,Long id,boolean active) {
         if(id==null) return;
-        var rows=jdbc.queryForList("SELECT is_active FROM "+table+" WHERE id=? FOR UPDATE",id);
+        var rows=repository.lockReference(table,id);
         if(rows.isEmpty() || (active && !Boolean.TRUE.equals(rows.get(0).get("is_active")) && !Objects.equals(rows.get(0).get("is_active"),1)))
             throw CommerceException.invalid(Map.of(table,"Tham chiếu không tồn tại hoặc đã ngừng hiển thị."));
     }
     private void audit(long id,String type,String action) {
-        jdbc.update("INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,after_data) VALUES(?,?,?,?,?)",
-            actor.currentActor().userId(),action,type,String.valueOf(id),mapper.writeValueAsString(Map.of("id",id)));
+        repository.insertAudit(actor.currentActor().userId(),action,type,id,mapper.writeValueAsString(Map.of("id",id)));
     }
     @Transactional
     public Map<String,Object> saveTaxonomy(String kind,Long id,Taxonomy t) {
         if(!KINDS.contains(kind)) throw CommerceException.notFound("Loại danh mục không hợp lệ.");
         // Serialize tree edits before examining ancestry: concurrent parent swaps cannot form a cycle.
-        var ancestry=kind.equals("categories")?jdbc.queryForList("SELECT id,parent_id,is_active FROM categories ORDER BY id FOR UPDATE"):List.<Map<String,Object>>of();
-        if(id!=null && jdbc.queryForObject("SELECT COUNT(*) FROM "+kind+" WHERE id=?",Integer.class,id)==0) throw CommerceException.notFound("Không tìm thấy dữ liệu.");
+        var ancestry=kind.equals("categories")?repository.lockCategoryTree():List.<Map<String,Object>>of();
+        if(id!=null && !repository.exists(kind,id)) throw CommerceException.notFound("Không tìm thấy dữ liệu.");
         imageUrl(t.imageUrl()); imageUrl(t.logoUrl());
         if(kind.equals("categories") && t.parentId()!=null) {
             var parents=new HashMap<Long,Long>();
@@ -121,11 +110,11 @@ public class CatalogAdminService {
             ancestry.forEach(r->{ if(r.get("parent_id")!=null) children.computeIfAbsent(((Number)r.get("parent_id")).longValue(),k->new ArrayList<>()).add(((Number)r.get("id")).longValue()); });
             var queue=new ArrayDeque<Long>(); queue.add(id); var hidden=new HashSet<Long>();
             while(!queue.isEmpty()) { long category=queue.removeFirst(); if(hidden.add(category)) queue.addAll(children.getOrDefault(category,List.of())); }
-            jdbc.batchUpdate("UPDATE categories SET is_active=0 WHERE id=?",hidden.stream().map(i->new Object[]{i}).toList());
+            repository.hideCategories(hidden);
         }
         audit(id,kind,"CATALOG_TAXONOMY_SAVE");
         changed();
-        return camel(jdbc.queryForMap("SELECT * FROM "+kind+" WHERE id=?",id));
+        return camel(repository.findTaxonomy(kind,id));
     }
     @Transactional
     public Map<String,Object> save(Long id,Product p) {
@@ -133,14 +122,14 @@ public class CatalogAdminService {
         if(published && p.variants().stream().noneMatch(v->v.status().equals("ACTIVE"))) throw CommerceException.invalid(Map.of("variants","Sản phẩm đang bán cần ít nhất một SKU hoạt động."));
         if(published && p.images().isEmpty()) throw CommerceException.invalid(Map.of("images","Sản phẩm đang bán cần ít nhất một ảnh."));
         if(id!=null) {
-            var versions=jdbc.queryForList("SELECT version FROM products WHERE id=? FOR UPDATE",Long.class,id);
+            var versions=repository.lockProductVersion(id);
             if(versions.isEmpty()) throw CommerceException.notFound("Không tìm thấy sản phẩm.");
             if(p.version()==null || !versions.get(0).equals(p.version())) throw CommerceException.conflict("CATALOG_STALE","Sản phẩm vừa được người khác sửa. Tải lại trước khi lưu.");
         }
         reference("categories",p.categoryId(),published); reference("brands",p.brandId(),published);
         p.roomIds().stream().distinct().sorted().forEach(i->reference("rooms",i,published));
         p.collectionIds().stream().distinct().sorted().forEach(i->reference("collections",i,published));
-        var oldIds=id==null?List.<Long>of():jdbc.queryForList("SELECT id FROM product_variants WHERE product_id=? ORDER BY id FOR UPDATE",Long.class,id);
+        var oldIds=id==null?List.<Long>of():repository.lockVariantIds(id);
         var skuSet=new HashSet<String>(); var keySet=new HashSet<String>(); var retained=new HashSet<Long>();
         for(var v:p.variants()) {
             if(!skuSet.add(v.sku().trim().toLowerCase(Locale.ROOT)) || !keySet.add(v.variantKey().trim().toLowerCase(Locale.ROOT))) throw CommerceException.invalid(Map.of("variants","SKU và khóa phiên bản không được trùng nhau."));
@@ -167,21 +156,16 @@ public class CatalogAdminService {
             if(v.id()!=null) update("product_variants",variant,data);
             // Retain material component names/notes for unchanged associations.
             var materialIds=new HashSet<>(v.materialIds());
-            for(long existing:jdbc.queryForList("SELECT DISTINCT material_id FROM variant_materials WHERE variant_id=?",Long.class,variant)) if(!materialIds.contains(existing)) jdbc.update("DELETE FROM variant_materials WHERE variant_id=? AND material_id=?",variant,existing);
-            for(long material:materialIds) jdbc.update("INSERT IGNORE INTO variant_materials(variant_id,material_id) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM variant_materials WHERE variant_id=? AND material_id=?)",variant,material,variant,material);
+            repository.replaceVariantMaterials(variant,materialIds);
         }
-        for(long old:oldIds) if(!retained.contains(old)) jdbc.update("UPDATE product_variants SET status='INACTIVE' WHERE id=?",old);
-        jdbc.update("DELETE FROM product_rooms WHERE product_id=?",id);
-        for(long room:new HashSet<>(p.roomIds())) jdbc.update("INSERT INTO product_rooms(product_id,room_id) VALUES(?,?)",id,room);
-        jdbc.update("DELETE FROM collection_products WHERE product_id=?",id);
-        for(long collection:new HashSet<>(p.collectionIds())) jdbc.update("INSERT INTO collection_products(collection_id,product_id) VALUES(?,?)",collection,id);
-        jdbc.update("DELETE FROM product_images WHERE product_id=?",id);
-        for(var image:p.images()) jdbc.update("INSERT INTO product_images(product_id,variant_id,url,alt_text,sort_order) VALUES(?,?,?,?,?)",id,image.variantId(),image.url(),image.altText(),image.sortOrder());
-        jdbc.update("DELETE FROM product_specifications WHERE product_id=?",id);
-        for(var spec:p.specifications()) jdbc.update("INSERT INTO product_specifications(product_id,name,value,unit,sort_order) VALUES(?,?,?,?,?)",id,spec.name().trim(),spec.value(),spec.unit(),spec.sortOrder());
+        for(long old:oldIds) if(!retained.contains(old)) repository.deactivateVariant(old);
+        repository.replaceRooms(id,new HashSet<>(p.roomIds()));
+        repository.replaceCollections(id,new HashSet<>(p.collectionIds()));
+        repository.replaceImages(id,p.images());
+        repository.replaceSpecifications(id,p.specifications());
         audit(id,"products","CATALOG_PRODUCT_SAVE");
         // Durable catalog-change event in the same transaction; the vector reindex worker computes fingerprints.
-        jdbc.update("INSERT INTO commerce_vector_reindex_outbox(product_id,action,state,next_attempt_at,requested_by) VALUES(?,'UPSERT','PENDING',UTC_TIMESTAMP(6),?)",id,actor.currentActor().userId());
+        repository.queueReindex(id,actor.currentActor().userId());
         changed(); return product(id);
     }
     private void changed() { cache.evictAfterCommit(); readCache.evictAfterCommit(CommerceReadCache.RECOMMENDATIONS); }

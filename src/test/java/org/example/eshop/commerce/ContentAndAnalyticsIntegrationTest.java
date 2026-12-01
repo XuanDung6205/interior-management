@@ -289,7 +289,7 @@ class ContentAndAnalyticsIntegrationTest {
     @Test
     void dashboardUsesHalfOpenUtcWindowsAndRefundCompletionTime() {
         Clock fixed = Clock.fixed(Instant.parse("2026-11-26T00:00:00Z"), ZoneOffset.UTC);
-        var dashboard = new DashboardService(jdbc, fixed, new CommerceReadCache(fixed, true));
+        var dashboard = new DashboardService(new org.example.eshop.commerce.analytics.DashboardRepository(jdbc), fixed, new CommerceReadCache(fixed, true));
         jdbc.update("INSERT INTO orders(id,order_number,user_id,idempotency_key,status,subtotal,grand_total,placed_at) VALUES(4101,'NN-WINDOW-1',202,'window-1','COMPLETED',1000,1000,'2026-11-25 00:00:00'),(4102,'NN-WINDOW-2',202,'window-2','PENDING_CONFIRMATION',1000,1000,'2026-11-26 00:00:00')");
         jdbc.update("INSERT INTO order_items(order_id,product_id,variant_id,product_name,variant_name,sku,quantity,unit_price) VALUES(4101,2001,2001,'Sofa Modena','Kem','SOFA-01',1,1000),(4102,2002,2002,'Bàn trà Oslo','Gỗ sồi','BT-01',9,1000)");
         jdbc.update("INSERT INTO payments(id,order_id,method,provider,idempotency_key,amount,status,paid_at,updated_at) VALUES(4101,4101,'COD','COD','window-pay-1',1000,'SUCCEEDED','2026-11-25 00:00:00','2026-12-01 00:00:00'),(4102,4101,'COD','COD','window-pay-old',700,'SUCCEEDED','2026-11-24 23:59:59.999999','2026-11-25 12:00:00'),(4103,4102,'COD','COD','window-pay-end',900,'SUCCEEDED','2026-11-26 00:00:00','2026-11-26 00:00:00'),(4104,4102,'COD','COD','window-pay-pending',500,'PENDING',NULL,'2026-11-25 12:00:00'),(4105,4102,'COD','COD','window-pay-failed',600,'FAILED',NULL,'2026-11-25 12:00:00')");
@@ -305,7 +305,7 @@ class ContentAndAnalyticsIntegrationTest {
         assertEquals(2001, result.topProducts().get(0).productId());
         assertEquals(1, result.funnel().get("PAGE_VIEW"));
         Clock nextDay = Clock.fixed(Instant.parse("2026-11-27T00:00:00Z"), ZoneOffset.UTC);
-        var later = new DashboardService(jdbc, nextDay, new CommerceReadCache(nextDay, true)).summary(1);
+        var later = new DashboardService(new org.example.eshop.commerce.analytics.DashboardRepository(jdbc), nextDay, new CommerceReadCache(nextDay, true)).summary(1);
         assertEquals("900.00", later.revenue().grossCollected());
         assertEquals("300.00", later.revenue().totalRefunded());
         assertEquals("600.00", later.revenue().netRevenue());

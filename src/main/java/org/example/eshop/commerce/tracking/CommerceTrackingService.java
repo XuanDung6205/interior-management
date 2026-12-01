@@ -5,7 +5,6 @@ import org.example.eshop.commerce.content.ContentValidation;
 import org.example.eshop.commerce.port.CurrentActorPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,12 +30,12 @@ public class CommerceTrackingService {
             "ADD_TO_CART_CLICK", "CART_UPDATE_CLICK", "CART_REMOVE_CLICK",
             "CART_CLEAR_CLICK", "CHECKOUT_START");
 
-    private final JdbcTemplate jdbc;
+    private final TrackingEventRepository events;
     private final CurrentActorPort actors;
     private final Clock clock;
 
-    public CommerceTrackingService(JdbcTemplate jdbc, CurrentActorPort actors, Clock clock) {
-        this.jdbc = jdbc;
+    public CommerceTrackingService(TrackingEventRepository events, CurrentActorPort actors, Clock clock) {
+        this.events = events;
         this.actors = actors;
         this.clock = clock;
     }
@@ -109,16 +108,8 @@ public class CommerceTrackingService {
                 ? now
                 : LocalDateTime.ofInstant(req.occurredAt(), ZoneOffset.UTC);
 
-        jdbc.update("""
-                INSERT INTO tracking_events(
-                    event_type, session_id, user_id, product_id, variant_id,
-                    category_id, keyword, result_count, quantity, page_path,
-                    occurred_at, received_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                eventType, sessionId, userId, req.productId(), req.variantId(),
-                req.categoryId(), keyword, req.resultCount(), req.quantity(), pagePath,
-                occurredAt, now);
+        events.insertBrowserEvent(eventType, sessionId, userId, req.productId(), req.variantId(), req.categoryId(),
+                keyword, req.resultCount(), req.quantity(), pagePath, occurredAt, now);
     }
 
     // Ghi sự kiện xác nhận từ phía server (ví dụ ADD_TO_CART, ORDER_PLACED), không để lỗi tracking làm hỏng đơn
@@ -128,13 +119,7 @@ public class CommerceTrackingService {
         try {
             String safeSession = (sessionId != null && !sessionId.isBlank()) ? sessionId.trim() : "server";
             LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-            jdbc.update("""
-                    INSERT INTO tracking_events(
-                        event_type, session_id, user_id, product_id, variant_id,
-                        order_id, quantity, occurred_at, received_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    eventType, safeSession, userId, productId, variantId, orderId, quantity, now, now);
+            events.insertServerEvent(eventType, safeSession, userId, productId, variantId, orderId, quantity, now);
         } catch (RuntimeException ex) {
             log.warn("Không thể ghi sự kiện tracking server {}", eventType, ex);
         }

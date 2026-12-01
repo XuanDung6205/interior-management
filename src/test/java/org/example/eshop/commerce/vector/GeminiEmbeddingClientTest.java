@@ -105,9 +105,9 @@ class GeminiEmbeddingClientTest {
     }
     @Test void searchUnavailableReturnsEmptyWithoutTouchingTheCatalog() {
         var jdbc = mock(JdbcTemplate.class); var embeddings = mock(GeminiEmbeddingClient.class);
-        var disabled = new CatalogVectorSearch(new VectorSettings(false, "fixture-key", 5, 60, 8), embeddings, jdbc);
+        var disabled = new CatalogVectorSearch(new VectorSettings(false, "fixture-key", 5, 60, 8), embeddings, new VectorOutboxRepository(jdbc));
         assertTrue(disabled.searchProducts("Sofa", 5).isEmpty()); verifyNoInteractions(embeddings, jdbc);
-        var available = new CatalogVectorSearch(new VectorSettings(true, "fixture-key", 5, 60, 8), client(), jdbc);
+        var available = new CatalogVectorSearch(new VectorSettings(true, "fixture-key", 5, 60, 8), client(), new VectorOutboxRepository(jdbc));
         status = 503; assertTrue(available.searchProducts("Sofa", 5).isEmpty()); verifyNoInteractions(jdbc);
     }
     @Test void untrustedProductionEndpointCannotBeConfigured() {

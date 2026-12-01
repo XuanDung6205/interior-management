@@ -2,9 +2,6 @@ package org.example.eshop.commerce.security;
 
 import org.example.eshop.commerce.account.AccountAuditLog;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -15,48 +12,45 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
-import org.mockito.ArgumentMatchers;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class GoogleAccountServiceTest {
     @Test
     void createsGoogleOnlyCustomerUsingSubAndDoesNotStoreProviderPassword() {
-        var jdbc = mock(NamedParameterJdbcTemplate.class);
+        var accounts = mock(UserAccountRepository.class);
         var users = mock(UserDirectory.class);
         var audit = mock(AccountAuditLog.class);
         var identity = identity("google-subject-1", "new@example.invalid", "New Customer");
         var account = new CommerceUserAccount(42L, "google-test", "New Customer", null, "ACTIVE", Set.of("CUSTOMER"));
 
-        when(jdbc.query(anyString(), anyMap(), ArgumentMatchers.<RowMapper<Long>>any())).thenReturn(List.of());
-        when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
-        when(jdbc.queryForObject(anyString(), anyMap(), eq(Long.class))).thenReturn(42L);
-        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1);
-        when(jdbc.update(anyString(), anyMap())).thenReturn(1);
+        when(accounts.findUserIdsByGoogleSubject("google-subject-1")).thenReturn(List.of());
+        when(accounts.emailExistsIgnoringCase("new@example.invalid")).thenReturn(false);
+        when(accounts.findIdByUsername(anyString())).thenReturn(42L);
+        when(accounts.addCustomerRole(42L)).thenReturn(1);
         when(users.findById(42L)).thenReturn(Optional.of(account));
 
-        var result = new GoogleAccountService(jdbc, users, audit).authenticate(identity);
+        var result = new GoogleAccountService(accounts, users, audit).authenticate(identity);
 
         assertEquals(42L, result.id());
         assertEquals(Set.of("CUSTOMER"), result.roles());
-        verify(jdbc).update(contains("INSERT INTO user_authentications"), ArgumentMatchers.<MapSqlParameterSource>argThat(parameters ->
-                "google-subject-1".equals(parameters.getValue("subject"))
-                        && parameters.getValue("userId").equals(42L)));
+        verify(accounts).linkGoogleSubject(42L, "google-subject-1");
+        verify(accounts, never()).insertLocalCredential(anyLong(), anyString());
         verify(audit).append(42L, "USER_GOOGLE_REGISTERED", "USER", 42L,
                 Map.of(), Map.of("provider", "GOOGLE"));
     }
 
     @Test
     void refusesToLinkGoogleToAnExistingEmail() {
-        var jdbc = mock(NamedParameterJdbcTemplate.class);
+        var accounts = mock(UserAccountRepository.class);
         var identity = identity("google-subject-2", "local@example.invalid", "Existing Local");
-        when(jdbc.query(anyString(), anyMap(), ArgumentMatchers.<RowMapper<Long>>any())).thenReturn(List.of());
-        when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(1);
+        when(accounts.findUserIdsByGoogleSubject("google-subject-2")).thenReturn(List.of());
+        when(accounts.emailExistsIgnoringCase("local@example.invalid")).thenReturn(true);
 
         assertThrows(GoogleAccountConflictException.class,
-                () -> new GoogleAccountService(jdbc, mock(UserDirectory.class), mock(AccountAuditLog.class))
+                () -> new GoogleAccountService(accounts, mock(UserDirectory.class), mock(AccountAuditLog.class))
                         .authenticate(identity));
-        verify(jdbc, never()).update(anyString(), any(MapSqlParameterSource.class));
+        verify(accounts, never()).insertGoogleUser(anyString(), anyString(), anyString());
     }
 
     @Test

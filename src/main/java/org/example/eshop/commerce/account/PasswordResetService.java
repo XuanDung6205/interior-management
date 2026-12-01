@@ -2,8 +2,6 @@ package org.example.eshop.commerce.account;
 
 import org.example.eshop.commerce.common.CommerceException;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,19 +22,19 @@ import java.util.UUID;
 public class PasswordResetService {
     private final PasswordResetTokenStore tokens;
     private final EmailService emails;
-    private final NamedParameterJdbcTemplate jdbc;
+    private final AccountRepository accounts;
     private final PasswordEncoder passwordEncoder;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final String frontendUrl;
 
     public PasswordResetService(PasswordResetTokenStore tokens, EmailService emails,
-                                NamedParameterJdbcTemplate jdbc, PasswordEncoder passwordEncoder,
+                                AccountRepository accounts, PasswordEncoder passwordEncoder,
                                 ObjectMapper mapper, Clock clock,
                                 @Value("${app.base-url:http://127.0.0.1:5173}") String frontendUrl) {
         this.tokens = tokens;
         this.emails = emails;
-        this.jdbc = jdbc;
+        this.accounts = accounts;
         this.passwordEncoder = passwordEncoder;
         this.mapper = mapper;
         this.clock = clock;
@@ -109,50 +107,24 @@ public class PasswordResetService {
         }
 
         String tokenHash = PasswordResetTokenStore.hash(token);
-        List<Long> owners = jdbc.query("""
-                        SELECT user_id FROM password_reset_tokens WHERE token_hash=:tokenHash
-                        """, Map.of("tokenHash", tokenHash), (rs, row) -> rs.getLong("user_id"));
+        List<Long> owners = accounts.findTokenOwners(tokenHash);
         if (owners.isEmpty()) throw invalidToken();
         long userId = owners.get(0);
 
-        List<ResetAccount> accounts = jdbc.query("""
-                        SELECT id,status FROM users WHERE id=:userId FOR UPDATE
-                        """, Map.of("userId", userId), (rs, row) -> new ResetAccount(
-                rs.getLong("id"), rs.getString("status")));
-        if (accounts.isEmpty() || !"ACTIVE".equals(accounts.get(0).status())) throw invalidToken();
-        ResetAccount account = accounts.get(0);
+        List<String> statuses = accounts.lockUserStatus(userId);
+        if (statuses.isEmpty() || !"ACTIVE".equals(statuses.get(0))) throw invalidToken();
 
-        List<ResetToken> foundTokens = jdbc.query("""
-                        SELECT expires_at,consumed_at FROM password_reset_tokens
-                        WHERE token_hash=:tokenHash AND user_id=:userId FOR UPDATE
-                        """, Map.of("tokenHash", tokenHash, "userId", userId), (rs, row) -> {
-            var expiresAt = rs.getTimestamp("expires_at").toLocalDateTime();
-            var consumedAt = rs.getTimestamp("consumed_at");
-            return new ResetToken(expiresAt, consumedAt == null ? null : consumedAt.toLocalDateTime());
-        });
+        List<AccountRepository.ResetToken> foundTokens = accounts.lockToken(tokenHash, userId);
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         if (foundTokens.isEmpty() || foundTokens.get(0).consumedAt() != null
                 || !foundTokens.get(0).expiresAt().isAfter(now)) throw invalidToken();
 
-        jdbc.update("UPDATE user_authentications SET password_hash=:passwordHash,updated_at=:updatedAt " +
-                        "WHERE user_id=:userId AND provider='LOCAL'",
-                Map.of("passwordHash", passwordEncoder.encode(newPassword), "updatedAt", now, "userId", userId));
-        jdbc.update("""
-                        UPDATE password_reset_tokens SET consumed_at=:now
-                        WHERE user_id=:userId AND consumed_at IS NULL
-                        """, Map.of("now", now, "userId", userId));
-        jdbc.update("""
-                        INSERT INTO audit_logs(actor_user_id,actor_name_snapshot,action,entity_type,entity_id,
-                                               before_data,after_data,request_id,created_at)
-                        VALUES(NULL,NULL,'USER_PASSWORD_RESET','USER',:entityId,
-                               :beforeData,:afterData,:requestId,:createdAt)
-                        """,
-                new MapSqlParameterSource()
-                        .addValue("entityId", Long.toString(userId))
-                        .addValue("beforeData", mapper.writeValueAsString(Map.of("credential", "unchanged")))
-                        .addValue("afterData", mapper.writeValueAsString(Map.of("credential", "reset")))
-                        .addValue("requestId", UUID.randomUUID().toString())
-                        .addValue("createdAt", now));
+        accounts.updateLocalPassword(userId, passwordEncoder.encode(newPassword), now);
+        accounts.consumeOpenTokens(userId, now);
+        accounts.insertAudit(null, null, "USER_PASSWORD_RESET", "USER", Long.toString(userId),
+                mapper.writeValueAsString(Map.of("credential", "unchanged")),
+                mapper.writeValueAsString(Map.of("credential", "reset")),
+                UUID.randomUUID().toString(), now);
     }
 
     private static CommerceException invalidToken() {
@@ -160,6 +132,4 @@ public class PasswordResetService {
                 "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
     }
 
-    private record ResetAccount(long id, String status) {}
-    private record ResetToken(LocalDateTime expiresAt, LocalDateTime consumedAt) {}
 }

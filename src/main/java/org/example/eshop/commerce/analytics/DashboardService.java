@@ -2,7 +2,6 @@ package org.example.eshop.commerce.analytics;
 
 import org.example.eshop.commerce.cache.CommerceReadCache;
 import org.example.eshop.commerce.common.CommerceException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,12 +22,12 @@ public class DashboardService {
     private static final int LOW_STOCK_THRESHOLD = 5;
     private static final Duration SUMMARY_CACHE_TTL = Duration.ofMinutes(2);
 
-    private final JdbcTemplate jdbc;
+    private final DashboardRepository dashboard;
     private final Clock clock;
     private final CommerceReadCache cache;
 
-    public DashboardService(JdbcTemplate jdbc, Clock clock, CommerceReadCache cache) {
-        this.jdbc = jdbc;
+    public DashboardService(DashboardRepository dashboard, Clock clock, CommerceReadCache cache) {
+        this.dashboard = dashboard;
         this.clock = clock;
         this.cache = cache;
     }
@@ -75,18 +74,8 @@ public class DashboardService {
         LocalDateTime from = to.minusDays(days);
 
         // Doanh thu ròng chỉ tính trên khoản thu SUCCEEDED trừ khoản hoàn SUCCEEDED, không cộng đơn chưa thu
-        BigDecimal grossCollected = jdbc.queryForObject("""
-                SELECT COALESCE(SUM(amount), 0)
-                FROM payments
-                WHERE status = 'SUCCEEDED' AND COALESCE(paid_at, updated_at) >= ?
-                  AND COALESCE(paid_at, updated_at) < ?
-                """, BigDecimal.class, from, to);
-        BigDecimal totalRefunded = jdbc.queryForObject("""
-                SELECT COALESCE(SUM(amount), 0)
-                FROM refunds
-                WHERE status = 'SUCCEEDED' AND COALESCE(completed_at, updated_at) >= ?
-                  AND COALESCE(completed_at, updated_at) < ?
-                """, BigDecimal.class, from, to);
+        BigDecimal grossCollected = dashboard.sumCollected(from, to);
+        BigDecimal totalRefunded = dashboard.sumRefunded(from, to);
 
         BigDecimal gross = grossCollected == null ? BigDecimal.ZERO : grossCollected;
         BigDecimal refunded = totalRefunded == null ? BigDecimal.ZERO : totalRefunded;
@@ -99,12 +88,7 @@ public class DashboardService {
             ordersByStatus.put(st, 0L);
         }
         long totalOrders = 0;
-        var statusRows = jdbc.queryForList("""
-                SELECT status, COUNT(*) AS cnt
-                FROM orders
-                WHERE placed_at >= ? AND placed_at < ?
-                GROUP BY status
-                """, from, to);
+        var statusRows = dashboard.countOrdersByStatus(from, to);
         for (var row : statusRows) {
             String st = String.valueOf(row.get("status"));
             long cnt = ((Number) row.get("cnt")).longValue();
@@ -113,42 +97,21 @@ public class DashboardService {
         }
 
         // Top 5 sản phẩm bán chạy (bỏ qua đơn đã hủy)
-        var topProducts = jdbc.query("""
-                SELECT oi.product_id, oi.product_name,
-                       SUM(oi.quantity) AS units_sold,
-                       SUM(oi.line_total) AS gross_merchandise
-                FROM order_items oi
-                JOIN orders o ON o.id = oi.order_id
-                WHERE o.placed_at >= ? AND o.placed_at < ? AND o.status <> 'CANCELLED'
-                GROUP BY oi.product_id, oi.product_name
-                ORDER BY units_sold DESC, gross_merchandise DESC
-                LIMIT 5
-                """, (rs, row) -> new TopProductRow(
+        var topProducts = dashboard.findTopProducts(from, to, (rs, row) -> new TopProductRow(
                 rs.getLong("product_id"),
                 rs.getString("product_name"),
                 rs.getLong("units_sold"),
-                money(rs.getBigDecimal("gross_merchandise"))), from, to);
+                money(rs.getBigDecimal("gross_merchandise"))));
 
         // Danh sách biến thể đang kinh doanh có tồn khả dụng thấp để kho chủ động nhập thêm
-        var lowStock = jdbc.query("""
-                SELECT ib.warehouse_id, w.code AS warehouse_code, ib.variant_id, v.sku,
-                       p.name AS product_name, v.name AS variant_name, ib.available_quantity
-                FROM inventory_balances ib
-                JOIN warehouses w ON w.id = ib.warehouse_id
-                JOIN product_variants v ON v.id = ib.variant_id
-                JOIN products p ON p.id = v.product_id
-                WHERE w.is_active = TRUE AND v.status = 'ACTIVE' AND p.status = 'ACTIVE'
-                  AND ib.available_quantity <= ?
-                ORDER BY ib.available_quantity ASC, ib.variant_id ASC
-                LIMIT 10
-                """, (rs, row) -> new LowStockRow(
+        var lowStock = dashboard.findLowStock(LOW_STOCK_THRESHOLD, (rs, row) -> new LowStockRow(
                 rs.getLong("warehouse_id"),
                 rs.getString("warehouse_code"),
                 rs.getLong("variant_id"),
                 rs.getString("sku"),
                 rs.getString("product_name"),
                 rs.getString("variant_name"),
-                rs.getInt("available_quantity")), LOW_STOCK_THRESHOLD);
+                rs.getInt("available_quantity")));
 
         // Phễu hành vi từ tracking_events (tách rõ lượt bấm client và sự kiện xác nhận từ server)
         var funnel = new LinkedHashMap<String, Long>();
@@ -156,13 +119,7 @@ public class DashboardService {
                 "ADD_TO_CART", "CHECKOUT_START", "ORDER_PLACED")) {
             funnel.put(step, 0L);
         }
-        var funnelRows = jdbc.queryForList("""
-                SELECT event_type, COUNT(*) AS cnt
-                FROM tracking_events
-                WHERE occurred_at >= ? AND occurred_at < ?
-                  AND event_type IN ('PAGE_VIEW','PRODUCT_VIEW','SEARCH','FILTER','ADD_TO_CART_CLICK','ADD_TO_CART','CHECKOUT_START','ORDER_PLACED')
-                GROUP BY event_type
-                """, from, to);
+        var funnelRows = dashboard.countFunnelEvents(from, to);
         for (var row : funnelRows) {
             funnel.put(String.valueOf(row.get("event_type")), ((Number) row.get("cnt")).longValue());
         }
