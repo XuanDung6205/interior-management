@@ -1,8 +1,8 @@
 package org.example.eshop.commerce.security;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.example.eshop.commerce.security.AdminAccountRepository.AccountRow;
+import org.example.eshop.commerce.security.AdminAccountRepository.LockedAccount;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -22,20 +22,13 @@ import java.util.stream.Collectors;
 @Service
 public class AdminAccountService {
     private static final Set<String> SWITCHABLE_ROLES = Set.of("STAFF", "CUSTOMER");
-    private static final String USER_SELECT = """
-            SELECT u.id,u.username,u.full_name,u.email,u.phone,u.status,
-                   GROUP_CONCAT(DISTINCT r.code ORDER BY r.code SEPARATOR ',') AS roles
-            FROM users u
-            LEFT JOIN user_roles ur ON ur.user_id=u.id
-            LEFT JOIN roles r ON r.id=ur.role_id
-            """;
 
-    private final NamedParameterJdbcTemplate jdbc;
+    private final AdminAccountRepository accounts;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public AdminAccountService(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, Clock clock) {
-        this.jdbc = jdbc;
+    public AdminAccountService(AdminAccountRepository accounts, ObjectMapper mapper, Clock clock) {
+        this.accounts = accounts;
         this.mapper = mapper;
         this.clock = clock;
     }
@@ -59,28 +52,9 @@ public class AdminAccountService {
             throw CommerceException.badRequest("INVALID_STATUS", "Trạng thái không hợp lệ.");
         }
 
-        String where = """
-                WHERE (:query='' OR LOWER(u.username) LIKE :pattern
-                    OR LOWER(u.full_name) LIKE :pattern OR LOWER(u.email) LIKE :pattern)
-                  AND (:status='' OR u.status=:status)
-                  AND (:role='' OR EXISTS (
-                      SELECT 1 FROM user_roles filter_ur
-                      JOIN roles filter_r ON filter_r.id=filter_ur.role_id
-                      WHERE filter_ur.user_id=u.id AND filter_r.code=:role))
-                """;
-        var params = new MapSqlParameterSource()
-                .addValue("query", normalizedQuery)
-                .addValue("pattern", "%" + normalizedQuery + "%")
-                .addValue("role", normalizedRole)
-                .addValue("status", normalizedStatus);
-        long total = jdbc.queryForObject("SELECT COUNT(*) FROM users u " + where, params, Long.class);
-        params.addValue("limit", size).addValue("offset", (long) page * size);
-        List<Account> items = jdbc.query(USER_SELECT + where
-                        + " GROUP BY u.id ORDER BY u.id DESC LIMIT :limit OFFSET :offset",
-                params, (rs, row) -> account(
-                        rs.getLong("id"), rs.getString("username"), rs.getString("full_name"),
-                        rs.getString("email"), rs.getString("phone"), rs.getString("status"),
-                        rs.getString("roles")));
+        long total = accounts.countAccounts(normalizedQuery, normalizedRole, normalizedStatus);
+        List<Account> items = accounts.findAccounts(normalizedQuery, normalizedRole, normalizedStatus, size, (long) page * size)
+                .stream().map(AdminAccountService::account).toList();
         int totalPages = total == 0 ? 0 : (int) ((total + size - 1) / size);
         return new AccountPage(items, page, size, total, totalPages);
     }
@@ -91,17 +65,11 @@ public class AdminAccountService {
             throw CommerceException.badRequest("INVALID_STATUS", "Chỉ có thể mở hoặc khóa tài khoản.");
         }
 
-        Long adminRoleId = jdbc.query("SELECT id FROM roles WHERE code='ADMIN' FOR UPDATE",
-                        (rs, row) -> rs.getLong(1))
-                .stream().findFirst()
+        Long adminRoleId = accounts.lockAdminRoleId()
                 .orElseThrow(() -> new IllegalStateException("ADMIN role is unavailable."));
 
-        var rows = jdbc.query("SELECT id,username,full_name,status FROM users WHERE id=:id FOR UPDATE",
-                Map.of("id", targetId),
-                (rs, row) -> new LockedAccount(rs.getLong("id"), rs.getString("username"),
-                        rs.getString("full_name"), rs.getString("status")));
-        if (rows.isEmpty()) throw CommerceException.notFound("Không tìm thấy tài khoản.");
-        LockedAccount target = rows.get(0);
+        LockedAccount target = accounts.lockAccount(targetId)
+                .orElseThrow(() -> CommerceException.notFound("Không tìm thấy tài khoản."));
 
         if (desiredStatus.equals(target.status())) return find(targetId);
         if (!Set.of("ACTIVE", "LOCKED").contains(target.status())) {
@@ -112,16 +80,9 @@ public class AdminAccountService {
             throw CommerceException.conflict("CANNOT_LOCK_SELF", "Bạn không thể khóa tài khoản đang đăng nhập.");
         }
 
-        List<String> roles = jdbc.queryForList("""
-                        SELECT r.code FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-                        WHERE ur.user_id=:id
-                        """, Map.of("id", targetId), String.class);
+        List<String> roles = accounts.findRoleCodes(targetId);
         if ("LOCKED".equals(desiredStatus) && roles.contains("ADMIN")) {
-            Long activeAdmins = jdbc.queryForObject("""
-                            SELECT COUNT(*) FROM users u
-                            JOIN user_roles ur ON ur.user_id=u.id
-                            WHERE ur.role_id=:roleId AND u.status='ACTIVE'
-                            """, Map.of("roleId", adminRoleId), Long.class);
+            long activeAdmins = accounts.countActiveUsersWithRole(adminRoleId);
             if (activeAdmins <= 1) {
                 throw CommerceException.conflict("LAST_ACTIVE_ADMIN",
                         "Không thể khóa ADMIN hoạt động cuối cùng.");
@@ -129,28 +90,13 @@ public class AdminAccountService {
         }
 
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        jdbc.update("UPDATE users SET status=:status,updated_at=:updatedAt WHERE id=:id",
-                Map.of("status", desiredStatus, "updatedAt", now, "id", targetId));
-        String actorName = jdbc.queryForObject(
-                "SELECT COALESCE(full_name,username) FROM users WHERE id=:id",
-                Map.of("id", actorId), String.class);
+        accounts.updateStatus(targetId, desiredStatus, now);
+        String actorName = accounts.findDisplayName(actorId);
         String action = "LOCKED".equals(desiredStatus) ? "USER_ACCOUNT_LOCKED" : "USER_ACCOUNT_UNLOCKED";
-        jdbc.update("""
-                        INSERT INTO audit_logs(actor_user_id,actor_name_snapshot,action,entity_type,entity_id,
-                                               before_data,after_data,request_id,created_at)
-                        VALUES(:actorId,:actorName,:action,'USER',:entityId,:beforeData,:afterData,:requestId,:createdAt)
-                        """,
-                new MapSqlParameterSource()
-                        .addValue("actorId", actorId)
-                        .addValue("actorName", actorName)
-                        .addValue("action", action)
-                        .addValue("entityId", Long.toString(targetId))
-                        .addValue("beforeData", mapper.writeValueAsString(Map.of(
-                                "username", target.username(), "status", target.status())))
-                        .addValue("afterData", mapper.writeValueAsString(Map.of(
-                                "username", target.username(), "status", desiredStatus)))
-                        .addValue("requestId", UUID.randomUUID().toString())
-                        .addValue("createdAt", now));
+        accounts.insertUserAudit(actorId, actorName, action, targetId,
+                mapper.writeValueAsString(Map.of("username", target.username(), "status", target.status())),
+                mapper.writeValueAsString(Map.of("username", target.username(), "status", desiredStatus)),
+                UUID.randomUUID().toString(), now);
         return find(targetId);
     }
 
@@ -161,18 +107,10 @@ public class AdminAccountService {
             throw CommerceException.badRequest("INVALID_ROLE", "Chỉ có thể chuyển vai trò STAFF hoặc CUSTOMER.");
         }
 
-        List<LockedAccount> accounts = jdbc.query(
-                "SELECT id,username,full_name,status FROM users WHERE id=:id FOR UPDATE",
-                Map.of("id", targetId),
-                (rs, row) -> new LockedAccount(rs.getLong("id"), rs.getString("username"),
-                        rs.getString("full_name"), rs.getString("status")));
-        if (accounts.isEmpty()) throw CommerceException.notFound("Không tìm thấy tài khoản.");
-        LockedAccount target = accounts.get(0);
+        LockedAccount target = accounts.lockAccount(targetId)
+                .orElseThrow(() -> CommerceException.notFound("Không tìm thấy tài khoản."));
 
-        List<String> currentRoles = jdbc.queryForList("""
-                        SELECT r.code FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-                        WHERE ur.user_id=:id ORDER BY r.code
-                        """, Map.of("id", targetId), String.class);
+        List<String> currentRoles = accounts.findRoleCodesSorted(targetId);
         if (currentRoles.contains("ADMIN")) {
             throw CommerceException.conflict("ADMIN_ROLE_IMMUTABLE",
                     "Không thể đổi vai trò của tài khoản ADMIN bằng chức năng này.");
@@ -186,18 +124,9 @@ public class AdminAccountService {
                 .count();
         if (currentRoles.contains(roleCode) && switchableRoleCount == 1) return find(targetId);
 
-        Long roleId = jdbc.query("SELECT id FROM roles WHERE code=:code",
-                        Map.of("code", roleCode), (rs, row) -> rs.getLong("id"))
-                .stream().findFirst()
+        Long roleId = accounts.findRoleId(roleCode)
                 .orElseThrow(() -> new IllegalStateException(roleCode + " role is unavailable."));
-        jdbc.update("""
-                DELETE FROM user_roles
-                WHERE user_id=:id AND role_id IN (
-                    SELECT id FROM roles WHERE code IN ('STAFF','CUSTOMER')
-                )
-                """, Map.of("id", targetId));
-        jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(:userId,:roleId)",
-                Map.of("userId", targetId, "roleId", roleId));
+        accounts.replaceSwitchableRole(targetId, roleId);
 
         List<String> updatedRoles = currentRoles.stream()
                 .filter(role -> !SWITCHABLE_ROLES.contains(role))
@@ -206,44 +135,22 @@ public class AdminAccountService {
         updatedRoles.sort(String::compareTo);
 
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        String actorName = jdbc.queryForObject(
-                "SELECT COALESCE(full_name,username) FROM users WHERE id=:id",
-                Map.of("id", actorId), String.class);
-        jdbc.update("""
-                        INSERT INTO audit_logs(actor_user_id,actor_name_snapshot,action,entity_type,entity_id,
-                                               before_data,after_data,request_id,created_at)
-                        VALUES(:actorId,:actorName,'USER_ROLE_CHANGED','USER',:entityId,
-                               :beforeData,:afterData,:requestId,:createdAt)
-                        """,
-                new MapSqlParameterSource()
-                        .addValue("actorId", actorId)
-                        .addValue("actorName", actorName)
-                        .addValue("entityId", Long.toString(targetId))
-                        .addValue("beforeData", mapper.writeValueAsString(Map.of(
-                                "username", target.username(), "roles", currentRoles)))
-                        .addValue("afterData", mapper.writeValueAsString(Map.of(
-                                "username", target.username(), "roles", updatedRoles)))
-                        .addValue("requestId", UUID.randomUUID().toString())
-                        .addValue("createdAt", now));
+        String actorName = accounts.findDisplayName(actorId);
+        accounts.insertUserAudit(actorId, actorName, "USER_ROLE_CHANGED", targetId,
+                mapper.writeValueAsString(Map.of("username", target.username(), "roles", currentRoles)),
+                mapper.writeValueAsString(Map.of("username", target.username(), "roles", updatedRoles)),
+                UUID.randomUUID().toString(), now);
         return find(targetId);
     }
 
     private Account find(long id) {
-        List<Account> accounts = jdbc.query(USER_SELECT + " WHERE u.id=:id GROUP BY u.id",
-                Map.of("id", id), (rs, row) -> account(
-                        rs.getLong("id"), rs.getString("username"), rs.getString("full_name"),
-                        rs.getString("email"), rs.getString("phone"), rs.getString("status"),
-                        rs.getString("roles")));
-        if (accounts.isEmpty()) throw CommerceException.notFound("Không tìm thấy tài khoản.");
-        return accounts.get(0);
+        return accounts.findAccount(id).map(AdminAccountService::account)
+                .orElseThrow(() -> CommerceException.notFound("Không tìm thấy tài khoản."));
     }
 
-    private static Account account(long id, String username, String fullName, String email,
-                                   String phone, String status, String roles) {
-        List<String> roleList = roles == null || roles.isBlank()
-                ? List.of() : Arrays.asList(roles.split(","));
-        return new Account(id, username, fullName, email, phone, status, roleList);
+    private static Account account(AccountRow row) {
+        List<String> roleList = row.roles() == null || row.roles().isBlank()
+                ? List.of() : Arrays.asList(row.roles().split(","));
+        return new Account(row.id(), row.username(), row.fullName(), row.email(), row.phone(), row.status(), roleList);
     }
-
-    private record LockedAccount(long id, String username, String fullName, String status) {}
 }
