@@ -40,6 +40,18 @@ public class PaymentRepository {
     /** Order header; throws 404 when missing. */
     public Map<String,Object> findOrder(long orderId) { return store.find(orderId, false); }
 
+    /** Locks the order header; throws 404 when missing. */
+    public Map<String,Object> lockOrder(long orderId) { return store.find(orderId, true); }
+
+    /** True once any stock has left the warehouse for this order. */
+    public boolean isDispatched(long orderId) { return store.dispatched(orderId); }
+
+    /** The order's owner account; empty when the order is missing or has no owner. */
+    public Optional<Long> findOrderOwner(long orderId) {
+        var owners = store.jdbc().query("SELECT user_id FROM orders WHERE id=?", (rs, n) -> (Long) rs.getObject(1), orderId);
+        return owners.isEmpty() ? Optional.empty() : Optional.ofNullable(owners.get(0));
+    }
+
     /** Throws EmptyResultDataAccessException when the user does not exist. */
     public void lockUser(long userId) {
         store.jdbc().queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE", Long.class, userId);
