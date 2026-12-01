@@ -71,7 +71,7 @@ class ContentAndCacheUnitTest {
             @Override public CommerceActor currentActor() { return new CommerceActor(null, null, Set.of()); }
             @Override public void clearGuestIdentity() {}
         };
-        var service = new CommerceTrackingService(jdbc, actors, FIXED_CLOCK);
+        var service = new CommerceTrackingService(new org.example.eshop.commerce.tracking.TrackingEventRepository(jdbc), actors, FIXED_CLOCK);
 
         var req = new CommerceTrackingService.BrowserEventRequest(
                 "ORDER_PLACED",
@@ -91,7 +91,7 @@ class ContentAndCacheUnitTest {
             @Override public CommerceActor currentActor() { return new CommerceActor(1L, null, Set.of("CUSTOMER")); }
             @Override public void clearGuestIdentity() {}
         };
-        var service = new CommerceTrackingService(jdbc, actors, FIXED_CLOCK);
+        var service = new CommerceTrackingService(new org.example.eshop.commerce.tracking.TrackingEventRepository(jdbc), actors, FIXED_CLOCK);
 
         var req = new CommerceTrackingService.BrowserEventRequest(
                 "PRODUCT_VIEW",
@@ -105,7 +105,7 @@ class ContentAndCacheUnitTest {
 
     @Test
     void dashboardRejectsOutOfRangeDays() {
-        var service = new DashboardService(mock(JdbcTemplate.class), FIXED_CLOCK, new CommerceReadCache(FIXED_CLOCK, true));
+        var service = new DashboardService(mock(org.example.eshop.commerce.analytics.DashboardRepository.class), FIXED_CLOCK, new CommerceReadCache(FIXED_CLOCK, true));
         assertThrows(CommerceException.class, () -> service.summary(0));
         assertThrows(CommerceException.class, () -> service.summary(400));
     }
