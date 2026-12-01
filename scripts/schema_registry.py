@@ -99,6 +99,16 @@ def migration_paths():
     return paths
 
 
+# Run before V019 with the application database selected. Identifiers are compared as bytes: users.id cast to text
+# takes the connection collation while provider_user_id is ascii_bin, which MariaDB refuses to compare (error 1267).
+LOCAL_AUTH_VERIFY_SQL = (
+    "SELECT (SELECT COUNT(*) FROM users)=(SELECT COUNT(*) FROM user_authentications WHERE provider='LOCAL') "
+    "AND NOT EXISTS(SELECT 1 FROM users u LEFT JOIN user_authentications a "
+    "ON a.user_id=u.id AND a.provider='LOCAL' WHERE a.id IS NULL "
+    "OR BINARY a.provider_user_id<>BINARY CAST(u.id AS CHAR) OR BINARY a.password_hash<>BINARY u.password_hash)"
+)
+
+
 def verify_local_auth_migration(result):
     """Require an exact hash-preserving LOCAL backfill before dropping the source column."""
     if result.strip() != "1":
