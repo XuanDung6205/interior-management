@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorNotice, Loading, ProductImage } from '../../components/ui';
 import { formatDate } from '../../lib/format';
@@ -12,6 +12,10 @@ const STATUS_LABELS = {
   HIDDEN: 'Đã ẩn',
 };
 
+const MAX_REVIEW_IMAGES = 5;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
 // Trang đánh giá sản phẩm của khách: liệt kê sản phẩm đã giao chưa đánh giá và các đánh giá đã gửi (route /reviews)
 export default function ReviewsPage() {
   const { api } = useCommerce();
@@ -22,12 +26,71 @@ export default function ReviewsPage() {
   const [rating, setRating] = useState('5');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [imageText, setImageText] = useState(''); // Mỗi dòng 1 URL ảnh đính kèm
+  const [pickedImages, setPickedImages] = useState([]); // [{ id, file, previewUrl }]
+  const fileInputRef = useRef(null);
+  const pickedRef = useRef([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [fields, setFields] = useState({});
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
+
+  pickedRef.current = pickedImages;
+
+  useEffect(() => () => {
+    pickedRef.current.forEach(item => URL.revokeObjectURL(item.previewUrl));
+  }, []);
+
+  function clearPickedImages() {
+    pickedRef.current.forEach(item => URL.revokeObjectURL(item.previewUrl));
+    setPickedImages([]);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
+  function closeEditor() {
+    clearPickedImages();
+    setSelected(null);
+    setFields({});
+  }
+
+  function handleFileChange(event) {
+    const incoming = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (!incoming.length) return;
+
+    const next = [...pickedImages];
+    let imageError = '';
+    for (const file of incoming) {
+      if (next.length >= MAX_REVIEW_IMAGES) {
+        imageError = `Tối đa ${MAX_REVIEW_IMAGES} ảnh cho mỗi đánh giá.`;
+        break;
+      }
+      if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+        imageError = 'Chỉ hỗ trợ ảnh định dạng JPG, PNG, WEBP hoặc GIF.';
+        continue;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        imageError = 'Mỗi ảnh tối đa 5 MB.';
+        continue;
+      }
+      next.push({
+        id: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        previewUrl: URL.createObjectURL(file),
+      });
+    }
+    setPickedImages(next);
+    setFields(cur => ({ ...cur, imageUrls: imageError || undefined }));
+  }
+
+  function removePickedImage(id) {
+    setPickedImages(cur => {
+      const target = cur.find(item => item.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return cur.filter(item => item.id !== id);
+    });
+    setFields(cur => ({ ...cur, imageUrls: undefined }));
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,10 +115,11 @@ export default function ReviewsPage() {
     setFields({});
     setNotice('');
     try {
-      const imageUrls = imageText
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean);
+      let imageUrls = [];
+      if (pickedImages.length > 0) {
+        const uploaded = await client.uploadReviewImages(pickedImages.map(item => item.file));
+        imageUrls = uploaded?.urls || [];
+      }
       await client.createReview({
         orderItemId: selected.orderItemId,
         rating: Number(rating),
@@ -63,11 +127,11 @@ export default function ReviewsPage() {
         content,
         imageUrls,
       });
+      clearPickedImages();
       setSelected(null);
       setRating('5');
       setTitle('');
       setContent('');
-      setImageText('');
       setNotice('Cảm ơn bạn đã gửi đánh giá. Cửa hàng sẽ duyệt và hiển thị sớm.');
       setRevision(v => v + 1);
     } catch (err) {
@@ -95,7 +159,7 @@ export default function ReviewsPage() {
       <section className="panel coupon-editor">
         <div className="panel-heading">
           <h2>Đánh giá: {selected.productName} ({selected.variantName})</h2>
-          <button className="text-button" onClick={() => setSelected(null)}>Đóng</button>
+          <button className="text-button" onClick={closeEditor}>Đóng</button>
         </div>
         <form onSubmit={submitReview} className="commerce-form-pad">
           <div className="form-grid">
@@ -120,12 +184,55 @@ export default function ReviewsPage() {
               {fields.content && <span className="field-error">{fields.content}</span>}
             </div>
             <div className="form-field wide">
-              <label htmlFor="rev-images">Link ảnh thực tế (tối đa 5 link, mỗi dòng 1 URL)</label>
-              <textarea id="rev-images" rows={2} value={imageText} onChange={e => setImageText(e.target.value)} disabled={busy} placeholder="/images/sofa-modena.jpg" />
+              <label htmlFor="rev-images">Ảnh thực tế từ máy (tối đa {MAX_REVIEW_IMAGES} ảnh, mỗi ảnh ≤ 5 MB)</label>
+              <div className="review-upload-box">
+                <input
+                  ref={fileInputRef}
+                  id="rev-images"
+                  className="review-upload-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  multiple
+                  onChange={handleFileChange}
+                  disabled={busy || pickedImages.length >= MAX_REVIEW_IMAGES}
+                />
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={busy || pickedImages.length >= MAX_REVIEW_IMAGES}
+                >
+                  {pickedImages.length >= MAX_REVIEW_IMAGES ? `Đã đủ ${MAX_REVIEW_IMAGES} ảnh` : 'Chọn ảnh từ máy'}
+                </button>
+                <span className="muted small">
+                  {pickedImages.length > 0
+                    ? `Đã chọn ${pickedImages.length}/${MAX_REVIEW_IMAGES} ảnh (JPG, PNG, WEBP, GIF)`
+                    : `Chưa chọn ảnh nào · Tối đa ${MAX_REVIEW_IMAGES} ảnh (JPG, PNG, WEBP, GIF)`}
+                </span>
+              </div>
+              {pickedImages.length > 0 && (
+                <div className="review-upload-previews">
+                  {pickedImages.map(item => (
+                    <div className="review-upload-thumb" key={item.id}>
+                      <img src={item.previewUrl} alt={item.file.name} />
+                      <button
+                        type="button"
+                        className="review-upload-remove"
+                        aria-label={`Bỏ ảnh ${item.file.name}`}
+                        onClick={() => removePickedImage(item.id)}
+                        disabled={busy}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {fields.imageUrls && <span className="field-error">{fields.imageUrls}</span>}
             </div>
           </div>
           <div className="editor-actions">
-            <button type="button" className="button secondary" onClick={() => setSelected(null)} disabled={busy}>Hủy</button>
+            <button type="button" className="button secondary" onClick={closeEditor} disabled={busy}>Hủy</button>
             <button className="button" disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi đánh giá'}</button>
           </div>
         </form>
@@ -171,6 +278,13 @@ export default function ReviewsPage() {
                   </span>
                 </div>
                 <p>{rev.content}</p>
+                {rev.images?.length > 0 && (
+                  <div className="commerce-review-photos">
+                    {rev.images.map(img => (
+                      <img key={img.id} src={img.url} alt={img.altText || `Ảnh đánh giá ${rev.productName}`} loading="lazy" />
+                    ))}
+                  </div>
+                )}
                 <p className="muted small">Gửi lúc {formatDate(rev.createdAt)}</p>
                 {rev.staffReply && (
                   <div className="notice">

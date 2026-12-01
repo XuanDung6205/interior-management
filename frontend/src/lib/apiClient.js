@@ -17,10 +17,12 @@ export function createApiClient(fetcher = (...args) => fetch(...args)) {
       const token = csrf || await refreshCsrf();
       headers[token.headerName] = token.token;
     }
-    if (body !== undefined) headers['Content-Type'] = form ? 'application/x-www-form-urlencoded;charset=UTF-8' : 'application/json';
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    if (body !== undefined && !isFormData) headers['Content-Type'] = form ? 'application/x-www-form-urlencoded;charset=UTF-8' : 'application/json';
     let response;
     try {
-      response = await fetcher(`/api${path}`, { method, credentials: 'include', headers, signal, ...(cache ? { cache } : {}), ...(body !== undefined ? { body: form ? new URLSearchParams(body).toString() : JSON.stringify(body) } : {}) });
+      const payload = body === undefined ? undefined : (isFormData ? body : (form ? new URLSearchParams(body).toString() : JSON.stringify(body)));
+      response = await fetcher(`/api${path}`, { method, credentials: 'include', headers, signal, ...(cache ? { cache } : {}), ...(payload !== undefined ? { body: payload } : {}) });
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       throw new ApiError(0, { code: 'NETWORK_ERROR', message: 'Chưa kết nối được máy chủ. Kiểm tra kết nối và thử lại.' });

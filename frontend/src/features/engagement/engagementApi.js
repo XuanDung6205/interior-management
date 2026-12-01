@@ -9,6 +9,11 @@ export const engagementApi = api => ({
   eligibleReviews: signal => api.request('/reviews/eligible', { signal }),
   myReviews: signal => api.request('/reviews/mine', { signal }),
   createReview: body => api.request('/reviews', { method: 'POST', body }),
+  uploadReviewImages: files => {
+    const formData = new FormData();
+    files.forEach(file => formData.append('files', file));
+    return api.request('/reviews/images', { method: 'POST', body: formData });
+  },
 
   adminReviews: (status = '', query = '', page = 0, signal) =>
     api.request(`/admin/reviews?${new URLSearchParams({ status, query, page, size: 20 })}`, { signal }),

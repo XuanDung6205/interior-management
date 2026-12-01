@@ -34,7 +34,8 @@ ENTRYPOINT ["python", "scripts/docker_db.py"]
 
 FROM eclipse-temurin:21-jre-alpine AS app
 WORKDIR /app
-RUN addgroup -S commerce && adduser -S commerce -G commerce
+RUN addgroup -S commerce && adduser -S commerce -G commerce \
+    && mkdir -p /app/uploads/reviews && chown -R commerce:commerce /app/uploads
 COPY --from=java-build --chown=commerce:commerce /workspace/target/commerce-release-build/eshop-0.0.1-SNAPSHOT.jar app.jar
 USER commerce
 EXPOSE 8080
