@@ -16,7 +16,7 @@ class VectorDisabledStartupTest {
         var embeddings=mock(GeminiEmbeddingClient.class);
         var catalog=new VectorCatalog(jdbc);
         var settings=new VectorSettings(false,"",5,60,8);
-        var runtime=new VectorRuntime(jdbc,catalog,Clock.systemUTC(),settings,embeddings,mock(PlatformTransactionManager.class));
+        var runtime=new VectorRuntime(new VectorOutboxRepository(jdbc),catalog,Clock.systemUTC(),settings,embeddings,mock(PlatformTransactionManager.class));
         new VectorJob(runtime,settings,true).run();
         assertEquals("VECTOR_DISABLED",assertThrows(CommerceException.class,runtime::runBatch).getCode());
         verifyNoInteractions(jdbc,embeddings);

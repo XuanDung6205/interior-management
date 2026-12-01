@@ -226,7 +226,7 @@ class ContentAndCacheUnitTest {
             @Override public void clearGuestIdentity() {}
         };
         var mapper = new ObjectMapper();
-        var chat = new FurnitureChatService(mock(JdbcTemplate.class), actors, mapper, FIXED_CLOCK, "", "gemini-2.0-flash");
+        var chat = new FurnitureChatService(mock(org.example.eshop.commerce.ai.ChatRepository.class), actors, mapper, FIXED_CLOCK, "", "gemini-2.0-flash");
         assertFalse(chat.isAiConfigured());
 
         // Đảm bảo bỏ qua part thought nội bộ và ghép đủ các part văn bản trả lời
