@@ -24,21 +24,21 @@ public class ShipmentLifecycleController {
     public java.util.List<java.util.Map<String, Object>> installers() { return schedules.installers(); }
 
     @GetMapping
-    public ShipmentLifecycleService.ShipmentPage list(@RequestParam(defaultValue = "0") int page,
+    public InventoryResponses.ShipmentPage list(@RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String status) {
         return service.list(page, size, status);
     }
 
     @PostMapping("/{shipmentId}/status")
-    public ShipmentLifecycleService.ShipmentView changeStatus(@PathVariable long shipmentId,
+    public InventoryResponses.ShipmentView changeStatus(@PathVariable long shipmentId,
             @Valid @RequestBody ShipmentStatusRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String key) {
         return service.changeStatus(shipmentId, request, key);
     }
 
     @PostMapping("/{shipmentId}/schedule")
-    public ShipmentLifecycleService.ShipmentView schedule(@PathVariable long shipmentId,
+    public InventoryResponses.ShipmentView schedule(@PathVariable long shipmentId,
             @RequestBody ShipmentScheduleRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String key) {
         return schedules.schedule(shipmentId, request, key);

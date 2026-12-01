@@ -44,7 +44,7 @@ class InventoryReceiptTest {
 
     @TestConfiguration
     @EnableTransactionManagement
-    @Import({InventoryReceiptService.class, JdbcInventoryAdapter.class, CommerceReadCache.class})
+    @Import({InventoryReceiptService.class, InventoryReceiptRepository.class, JdbcInventoryAdapter.class, CommerceReadCache.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("COMMERCE_TEST_DB_URL"),
