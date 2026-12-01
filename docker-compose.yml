@@ -67,6 +67,9 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://127.0.0.1:8080/login/oauth2/code/google}
       PAYMENT_BANK_MODE: ${PAYMENT_BANK_MODE:-DEMO}
+      APP_UPLOADS_DIR: /app/uploads
+    volumes:
+      - uploads_data:/app/uploads
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -106,3 +109,4 @@ services:
 
 volumes:
   mariadb_data:
+  uploads_data:

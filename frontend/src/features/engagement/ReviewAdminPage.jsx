@@ -97,6 +97,13 @@ export default function ReviewAdminPage() {
               </div>
               {rev.title && <p><strong>{rev.title}</strong></p>}
               <p>{rev.content}</p>
+              {rev.images?.length > 0 && (
+                <div className="commerce-review-photos">
+                  {rev.images.map(img => (
+                    <img key={img.id} src={img.url} alt={img.altText || `Ảnh đánh giá ${rev.productName}`} loading="lazy" />
+                  ))}
+                </div>
+              )}
               <div className="form-field">
                 <label htmlFor={`reply-${rev.id}`}>Phản hồi của cửa hàng</label>
                 <textarea
