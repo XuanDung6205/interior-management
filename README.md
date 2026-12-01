@@ -1,6 +1,6 @@
 # Nếp Nhà — Hệ thống bán lẻ nội thất
 
-Ứng dụng thương mại điện tử nội thất xây dựng bằng **Spring Boot REST API + React (Vite) + MariaDB 12.2 + Redis 7**, main class `org.example.eshop.commerce.CommerceApplication`. Schema runtime gồm **49 bảng InnoDB** (migration `V001`–`V017`, đăng ký tại [schema_registry.py](scripts/schema_registry.py)).
+Ứng dụng thương mại điện tử nội thất xây dựng bằng **Spring Boot REST API + React (Vite) + MariaDB 12.2 + Redis 7**, main class `org.example.eshop.commerce.CommerceApplication`. Schema runtime gồm **55 bảng InnoDB** (migration `V001`–`V020`, đăng ký tại [schema_registry.py](scripts/schema_registry.py)).
 
 ## Khởi chạy nhanh (1 lệnh, dữ liệu giống nhau giữa mọi thành viên)
 
@@ -27,6 +27,8 @@ Yêu cầu: **Docker Desktop** (để chạy MariaDB 12.2 & Redis 7), **JDK 17+*
 Sau khi khởi chạy:
 - **Frontend (Vite):** `http://127.0.0.1:5173`
 - **Backend API:** `http://127.0.0.1:8080`
+- **Swagger UI (OpenAPI 3):** `http://127.0.0.1:8080/swagger-ui.html` *(JSON spec tại `/v3/api-docs`)*
+- **Postman Collection:** [docs/api/nep-nha.postman_collection.json](docs/api/nep-nha.postman_collection.json) *(tự động lấy CSRF token, có sẵn test case thành công và lỗi 400/401/403/404/409)*
 - **Dữ liệu sẵn có (đồng nhất giữa mọi máy):** 90 sản phẩm / 270 SKU, ảnh nội thất, tồn kho ban đầu tại kho `MAIN`, banner trang chủ & gallery, 3 bài viết mẫu, 2 mã giảm giá (`NEPNHA10`, `CHAOBAN500K`), địa chỉ mẫu và 3 tài khoản dùng mật khẩu `DEMO_PASSWORD`:
   - `admin` (`ADMIN`)
   - `staff` (`STAFF`)
@@ -42,7 +44,7 @@ Muốn đưa dữ liệu về trạng thái ban đầu sạch giống nhau trên
 ```bash
 docker compose up -d --build
 ```
-Mở `http://127.0.0.1:8080`. Container `db-init` tự động áp dụng `V001`–`V016` và nạp bộ dữ liệu mẫu trước khi khởi động `app`.
+Mở `http://127.0.0.1:8080` (hoặc Swagger UI tại `http://127.0.0.1:8080/swagger-ui.html`). Container `db-init` tự động áp dụng `V001`–`V020` và nạp bộ dữ liệu mẫu trước khi khởi động `app`.
 
 ## Gói chạy độc lập (1 file JAR)
 
@@ -55,7 +57,7 @@ python scripts/release.py run --database furniture_shop_dev --port 8080
 
 - **Phân công nhóm:** [PHAN_CONG_NHOM_5_THANH_VIEN.md](docs/PHAN_CONG_NHOM_5_THANH_VIEN.md)
 - **Schema & Database:** [docs/database/README.md](docs/database/README.md) · [SQL demo gộp 1 file](docs/database/demo/README.md)
-- **Catalog & API:** [CATALOG_GUIDE.md](docs/CATALOG_GUIDE.md) · [CATALOG_API.md](docs/api/CATALOG_API.md) · [OpenAPI](docs/api/commerce-openapi.yaml)
+- **Catalog & API:** [CATALOG_GUIDE.md](docs/CATALOG_GUIDE.md) · [CATALOG_API.md](docs/api/CATALOG_API.md) · [OpenAPI](docs/api/commerce-openapi.yaml) · [Postman Collection](docs/api/nep-nha.postman_collection.json)
 - **Đơn hàng, Thanh toán & Vận hành:** [OPERATIONS_AND_DEMO.md](docs/OPERATIONS_AND_DEMO.md) · [SEPAY_SANDBOX.md](docs/SEPAY_SANDBOX.md) · [ORDER_PRINT_AND_CSV.md](docs/ORDER_PRINT_AND_CSV.md)
 - **Cache, AI & Hiệu năng:** [CACHE_AND_PERFORMANCE.md](docs/CACHE_AND_PERFORMANCE.md) · [VECTOR_SETUP.md](docs/VECTOR_SETUP.md)
 - **Backup, Release & CI:** [BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) · [RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md) · [CI_PIPELINE.md](docs/CI_PIPELINE.md)
