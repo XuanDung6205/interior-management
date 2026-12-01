@@ -6,7 +6,6 @@ import org.example.eshop.commerce.common.CommerceException;
 import org.example.eshop.commerce.port.*;
 import org.example.eshop.commerce.tracking.CommerceTrackingService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
@@ -22,14 +21,14 @@ public class DbCartService {
     private static final int MAX_QUANTITY=1_000_000;
     private final CartRepository carts;
     private final CartItemRepository items;
-    private final JdbcTemplate jdbc;
+    private final ActiveCartRowRepository cartRows;
     private final CurrentActorPort actors;
     private final CatalogPort catalog;
     private final InventoryPort inventory;
     private final Clock clock;
     @PersistenceContext private EntityManager entityManager;
     @Autowired(required = false) private CommerceTrackingService tracking;
-    public DbCartService(CartRepository carts,CartItemRepository items,JdbcTemplate jdbc,CurrentActorPort actors,CatalogPort catalog,InventoryPort inventory,Clock clock){this.carts=carts;this.items=items;this.jdbc=jdbc;this.actors=actors;this.catalog=catalog;this.inventory=inventory;this.clock=clock;}
+    public DbCartService(CartRepository carts,CartItemRepository items,ActiveCartRowRepository cartRows,CurrentActorPort actors,CatalogPort catalog,InventoryPort inventory,Clock clock){this.carts=carts;this.items=items;this.cartRows=cartRows;this.actors=actors;this.catalog=catalog;this.inventory=inventory;this.clock=clock;}
 
     @Transactional(readOnly=true) public CartView get(){
         CommerceActor actor=actors.currentActor();
@@ -106,7 +105,7 @@ public class DbCartService {
     }
     private CartEntity insertActive(CommerceActor actor){
         LocalDateTime time=now();
-        jdbc.update("INSERT INTO carts(user_id,guest_token_hash,status,expires_at,created_at,updated_at) VALUES(?,?,'ACTIVE',?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)",actor.userId(),actor.userId()==null?actor.guestHash():null,actor.userId()==null?time.plusDays(30):null,time,time);
+        cartRows.insertOrLockActive(actor.userId(),actor.userId()==null?actor.guestHash():null,actor.userId()==null?time.plusDays(30):null,time);
         return active(actor).orElseThrow(()->CommerceException.conflict("CART_BUSY","Giỏ đang thay đổi. Vui lòng thử lại."));
     }
     private CartEntity lockedActive(CommerceActor actor){
