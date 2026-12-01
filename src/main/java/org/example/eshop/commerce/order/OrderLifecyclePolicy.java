@@ -8,17 +8,17 @@ import java.util.*;
 public class OrderLifecyclePolicy {
     public static final Set<String> STATUSES=Set.of("PENDING_CONFIRMATION","CONFIRMED","PROCESSING","COMPLETED","CANCELLED");
     private static final Map<String,List<String>> EDGES=Map.of("PENDING_CONFIRMATION",List.of("CONFIRMED","CANCELLED"),"CONFIRMED",List.of("PROCESSING","CANCELLED"),"PROCESSING",List.of("COMPLETED","CANCELLED"));
-    private final OrderStore store;private final OrderCompletionPolicy completion;
-    public OrderLifecyclePolicy(OrderStore store,OrderCompletionPolicy completion){this.store=store;this.completion=completion;}
+    private final OrderRepository orderRows;private final OrderCompletionPolicy completion;
+    public OrderLifecyclePolicy(OrderRepository orderRows,OrderCompletionPolicy completion){this.orderRows=orderRows;this.completion=completion;}
     public void validateEdge(String from,String to){
         if(!STATUSES.contains(Objects.toString(from,""))||!STATUSES.contains(Objects.toString(to,"")))throw CommerceException.badRequest("INVALID_STATUS","Trạng thái đơn không hợp lệ.");
         if(!EDGES.getOrDefault(from,List.of()).contains(to))throw CommerceException.conflict("INVALID_TRANSITION","Không được chuyển từ "+from+" sang "+to+".");
     }
     public List<String> reasons(long id,String to){
-        if("CANCELLED".equals(to))return store.dispatched(id)?List.of("Đơn đã xuất kho hoặc giao vận. Vui lòng chuyển sang quy trình hậu mãi."):List.of();
+        if("CANCELLED".equals(to))return orderRows.isDispatched(id)?List.of("Đơn đã xuất kho hoặc giao vận. Vui lòng chuyển sang quy trình hậu mãi."):List.of();
         if("PROCESSING".equals(to)){
-            int total=store.jdbc().queryForObject("SELECT COUNT(*) FROM order_items WHERE order_id=?",Integer.class,id);
-            int missing=store.jdbc().queryForObject("SELECT COUNT(*) FROM order_items i WHERE i.order_id=? AND i.quantity<>(SELECT COALESCE(SUM(r.quantity-r.released_quantity),0) FROM inventory_reservations r WHERE r.order_item_id=i.id)",Integer.class,id);
+            int total=orderRows.countItems(id);
+            int missing=orderRows.countItemsWithoutFullHold(id);
             return total==0||missing>0?List.of("Giữ hàng chưa bao phủ đầy đủ số lượng của từng sản phẩm."):List.of();
         }
         if("COMPLETED".equals(to))return completion.evaluate(id).reasons();

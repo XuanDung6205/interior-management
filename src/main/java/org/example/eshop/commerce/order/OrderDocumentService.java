@@ -18,10 +18,10 @@ public class OrderDocumentService {
     private static final List<String> ITEM_FIELDS=List.of("id","variantId","productId","sku","productName","variantName","imageUrl","colorName","dimensionsSnapshot","materialsSnapshot","warrantyMonths","assemblyRequired","quantity","unitPrice","discountAmount","lineTotal");
     private static final List<String> PAYMENT_FIELDS=List.of("id","method","status","amount","currency","paidAt");
     private static final List<String> REFUND_FIELDS=List.of("id","paymentId","status","amount","currency","reason");
-    private final OrderStore store;
+    private final OrderRepository orderRows;
     private final OrderQueryService queries;
     private final OrderAdminAccess access;
-    public OrderDocumentService(OrderStore store,OrderQueryService queries,OrderAdminAccess access) {this.store=store;this.queries=queries;this.access=access;}
+    public OrderDocumentService(OrderRepository orderRows,OrderQueryService queries,OrderAdminAccess access) {this.orderRows=orderRows;this.queries=queries;this.access=access;}
 
     public Map<String,Object> customer(long id) {return document(queries.detail(id));}
     public Map<String,Object> staff(long id) {access.requireStaff();return document(queries.detailForAdmin(id));}
@@ -57,14 +57,7 @@ public class OrderDocumentService {
     public byte[] csv(String status,String query,String fromDate,String toDate) {
         access.requireStaff();
         var filter=AdminOrderSearch.parse(status,query,fromDate,toDate);
-        var parameters=new ArrayList<Object>(filter.parameters());parameters.add(EXPORT_LIMIT+1);
-        var rows=store.rows("""
-            SELECT o.order_number AS orderNumber,o.placed_at AS placedAt,o.status,a.recipient_name AS recipientName,a.phone AS recipientPhone,
-              o.subtotal,o.discount_amount AS discountAmount,o.shipping_fee AS shippingFee,o.assembly_fee AS assemblyFee,
-              o.tax_amount AS taxAmount,o.grand_total AS grandTotal,o.currency,
-              (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.order_id=o.id AND p.status='SUCCEEDED') AS collectedAmount,
-              (SELECT COALESCE(SUM(r.amount),0) FROM refunds r WHERE r.order_id=o.id AND r.status='SUCCEEDED') AS refundedAmount
-            """+AdminOrderSearch.FROM+filter.where()+" ORDER BY o.placed_at DESC,o.id DESC LIMIT ?",parameters.toArray());
+        var rows=orderRows.findForExport(filter,EXPORT_LIMIT+1);
         if(rows.size()>EXPORT_LIMIT)throw CommerceException.badRequest("EXPORT_TOO_LARGE","Có hơn5.000đơn phù hợp. Hãy thu hẹp bộ lọc trước khi xuất CSV.");
         var vietnam=DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withZone(AdminOrderSearch.ZONE);
         rows.forEach(row->row.put("placedAt",vietnam.format(Instant.parse(row.get("placedAt").toString()))));
