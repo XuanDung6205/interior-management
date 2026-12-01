@@ -225,10 +225,17 @@ it('searches the catalog from the header and keeps the query in the catalog fiel
 
 it('leaves cart for product search from the header', async () => {
   const { user, calls } = mount('/cart?query=Sofa#catalog');
+  const lastQuery = () => new URLSearchParams(calls.filter(call => call.url.startsWith('/api/commerce/catalog/variants?')).at(-1)?.url.split('?')[1]).get('query');
   const field = await screen.findByLabelText('Tìm sản phẩm');
-  await user.clear(field); await user.type(field, 'Bàn');
+  // The page copies ?query=Sofa into the field after it loads. Wait for that first, or a slow CI run
+  // can clear the field before the copy and end up typing into "Sofa".
+  await screen.findByRole('heading', { name: 'Giỏ hàng của bạn.' });
+  await waitFor(() => expect(lastQuery()).toBe('Sofa'));
+  await user.clear(field);
+  await waitFor(() => expect(field).toHaveValue(''));
+  await user.type(field, 'Bàn');
+  await waitFor(() => expect(field).toHaveValue('Bàn'));
   await user.click(screen.getByRole('button', { name: 'Tìm kiếm', exact: true }));
-  const lastQuery = () => new URLSearchParams(calls.filter(call => call.url.startsWith('/api/commerce/catalog/variants?')).at(-1).url.split('?')[1]).get('query');
   await waitFor(() => expect(lastQuery()).toBe('Bàn'));
   await user.click(screen.getByRole('button', { name: 'Tìm kiếm sản phẩm' }));
   await user.type(screen.getByLabelText('Tìm món đồ cho nhà bạn'), 'Sofa');
