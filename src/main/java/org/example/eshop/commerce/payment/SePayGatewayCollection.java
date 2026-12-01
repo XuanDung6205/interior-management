@@ -2,7 +2,6 @@ package org.example.eshop.commerce.payment;
 
 import org.example.eshop.commerce.common.CommerceException;
 import org.example.eshop.commerce.order.OrderCancellationService;
-import org.example.eshop.commerce.order.OrderStore;
 import org.example.eshop.commerce.port.OrderAuditPort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -22,15 +21,17 @@ import java.util.Set;
 public class SePayGatewayCollection {
     public enum Result { CONFIRMED, PENDING, MISMATCH }
 
-    private final OrderStore store;
+    private final SePayRepository sepay;
+    private final PaymentRepository payments;
     private final OrderAuditPort audit;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final OrderCancellationService cancellation;
 
-    public SePayGatewayCollection(OrderStore store, OrderAuditPort audit, ObjectMapper mapper, Clock clock, OrderCancellationService cancellation) {
+    public SePayGatewayCollection(SePayRepository sepay, PaymentRepository payments, OrderAuditPort audit, ObjectMapper mapper, Clock clock, OrderCancellationService cancellation) {
         this.cancellation = cancellation;
-        this.store = store;
+        this.sepay = sepay;
+        this.payments = payments;
         this.audit = audit;
         this.mapper = mapper;
         this.clock = clock;
@@ -42,25 +43,22 @@ public class SePayGatewayCollection {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean expire(long payment) {
-        long orderId = store.jdbc().queryForObject("SELECT order_id FROM payments WHERE id=? AND provider=?", Long.class, payment, SePayGatewaySettings.PROVIDER);
-        var owners = store.jdbc().query("SELECT user_id FROM orders WHERE id=?", (rs, n) -> (Long) rs.getObject(1), orderId);
-        if (owners.isEmpty() || owners.get(0) == null) return false;
-        store.jdbc().queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE", Long.class, owners.get(0));
-        var order = store.find(orderId, true);
-        if (!"PENDING_CONFIRMATION".equals(order.get("status")) || store.dispatched(orderId)
-                || store.jdbc().queryForObject("SELECT COUNT(*) FROM orders WHERE id=? AND confirmed_at IS NOT NULL", Integer.class, orderId) > 0)
+        long orderId = sepay.findOrderIdOfGatewayPayment(payment);
+        var owner = payments.findOrderOwner(orderId);
+        if (owner.isEmpty()) return false;
+        payments.lockUser(owner.get());
+        var order = payments.lockOrder(orderId);
+        if (!"PENDING_CONFIRMATION".equals(order.get("status")) || payments.isDispatched(orderId) || sepay.isOrderConfirmed(orderId))
             return false;
-        var coupon = store.jdbc().query("SELECT coupon_id FROM orders WHERE id=? AND coupon_id IS NOT NULL", (rs, n) -> rs.getLong(1), orderId);
-        if (!coupon.isEmpty()) store.jdbc().queryForObject("SELECT id FROM coupons WHERE id=? FOR UPDATE", Long.class, coupon.get(0));
-        var payments = store.rows("SELECT id,status,expires_at AS expiresAt FROM payments WHERE order_id=? ORDER BY id FOR UPDATE", orderId);
+        payments.findCouponId(orderId).ifPresent(payments::lockCoupon);
+        var attempts = sepay.lockOrderPaymentDeadlines(orderId);
         // Only a single active attempt is covered by SePay's answer; anything else is left for staff.
-        if (payments.size() != 1) return false;
-        var only = payments.get(0);
+        if (attempts.size() != 1) return false;
+        var only = attempts.get(0);
         if (((Number) only.get("id")).longValue() != payment || !"PENDING".equals(only.get("status")) || only.get("expiresAt") == null
                 || Instant.parse(only.get("expiresAt").toString()).isAfter(clock.instant()))
             return false;
-        if (store.jdbc().queryForObject("SELECT COUNT(*) FROM refunds WHERE order_id=? AND status IN ('PENDING','SUCCEEDED')", Integer.class, orderId) > 0
-                || store.jdbc().queryForObject("SELECT COUNT(*) FROM payment_events WHERE payment_id=?", Integer.class, payment) > 0)
+        if (sepay.countActiveRefunds(orderId) > 0 || sepay.countEvents(payment) > 0)
             return false;
         cancellation.cancelExpiredLocked(orderId, "Đơn thanh toán online hết thời hạn; SePay Sandbox không ghi nhận giao dịch.");
         return true;
@@ -69,14 +67,13 @@ public class SePayGatewayCollection {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Result record(long payment, SePayGatewayClient.GatewayOrder found) {
         if (!"CAPTURED".equals(found.status())) return Result.PENDING;
-        long orderId = store.jdbc().queryForObject("SELECT order_id FROM payments WHERE id=? AND provider=?", Long.class, payment, SePayGatewaySettings.PROVIDER);
+        long orderId = sepay.findOrderIdOfGatewayPayment(payment);
         // Same lock order as every other money writer: user, order, coupon, payment.
-        var owners = store.jdbc().query("SELECT user_id FROM orders WHERE id=?", (rs, n) -> (Long) rs.getObject(1), orderId);
-        if (!owners.isEmpty() && owners.get(0) != null) store.jdbc().queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE", Long.class, owners.get(0));
-        var order = store.find(orderId, true);
-        var coupon = store.jdbc().query("SELECT coupon_id FROM orders WHERE id=? AND coupon_id IS NOT NULL", (rs, n) -> rs.getLong(1), orderId);
-        if (!coupon.isEmpty()) store.jdbc().queryForObject("SELECT id FROM coupons WHERE id=? FOR UPDATE", Long.class, coupon.get(0));
-        var row = store.jdbc().queryForMap("SELECT status,amount,currency,provider_transaction_id FROM payments WHERE id=? FOR UPDATE", payment);
+        payments.findOrderOwner(orderId).ifPresent(payments::lockUser);
+        var order = payments.lockOrder(orderId);
+        var coupon = payments.findCouponId(orderId);
+        coupon.ifPresent(payments::lockCoupon);
+        var row = sepay.lockPaymentMoney(payment);
         var amount = (BigDecimal) row.get("amount");
         var paid = found.transactions().stream()
                 .filter(t -> "PAYMENT".equals(t.type()) && "APPROVED".equals(t.status()) && "VND".equals(t.currency())
@@ -92,22 +89,20 @@ public class SePayGatewayCollection {
         boolean late = "CANCELLED".equals(order.get("status"));
         if (!(late ? Set.of("PENDING", "CANCELLED", "EXPIRED") : Set.of("PENDING")).contains(row.get("status"))) return Result.MISMATCH;
         BigDecimal total = new BigDecimal(order.get("grandTotal").toString());
-        BigDecimal collected = store.jdbc().queryForObject("SELECT COALESCE(SUM(amount),0) FROM payments WHERE order_id=? AND status='SUCCEEDED'", BigDecimal.class, orderId);
+        BigDecimal collected = payments.sumCollected(orderId);
         if (amount.compareTo(total.subtract(collected)) > 0) return Result.MISMATCH;
-        if (store.jdbc().queryForObject("SELECT COUNT(*) FROM payments WHERE provider=? AND provider_transaction_id=?", Integer.class, SePayGatewaySettings.PROVIDER, reference) > 0)
+        if (sepay.countPaymentsWithReference(SePayGatewaySettings.PROVIDER, reference) > 0)
             return Result.MISMATCH;
         var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         // Only facts needed to reconcile are kept: no card number, payer account or holder name.
-        store.insert("INSERT INTO payment_events(payment_id,provider,provider_event_id,event_type,payload,processing_status,received_at,processed_at) VALUES(?,?,?,'GATEWAY_PAYMENT',?,'PROCESSED',?,?)",
-                payment, SePayGatewaySettings.PROVIDER, "pg:" + paid.id(),
-                mapper.writeValueAsString(Map.of("invoice", found.invoice(), "amount", amount.toPlainString(), "method", paid.method(), "cardBrand", paid.cardBrand(), "reference", reference)), now, now);
-        store.jdbc().update("UPDATE payments SET status='SUCCEEDED',provider_transaction_id=?,paid_at=?,updated_at=? WHERE id=?", reference, now, now, payment);
-        store.jdbc().update("UPDATE orders SET confirmation_expires_at=NULL,expiry_retry_after=NULL WHERE id=?", orderId);
+        sepay.insertGatewayEvent(payment, "pg:" + paid.id(),
+                mapper.writeValueAsString(Map.of("invoice", found.invoice(), "amount", amount.toPlainString(), "method", paid.method(), "cardBrand", paid.cardBrand(), "reference", reference)), now);
+        sepay.markPaymentSucceeded(payment, reference, now);
+        payments.clearOrderConfirmationDeadline(orderId);
         if (late) {
-            store.insert("INSERT INTO refunds(order_id,payment_id,provider,idempotency_key,amount,currency,status,reason,created_at,updated_at) VALUES(?,?,?,?,?,'VND','PENDING',?,?,?)",
-                    orderId, payment, SePayGatewaySettings.PROVIDER, "cancel:" + payment, amount, "Cổng SePay Sandbox: khoản thu đến sau khi hủy đơn; chờ hoàn thủ công.", now, now);
-        } else if (!coupon.isEmpty() && collected.add(amount).compareTo(total) >= 0) {
-            int changed = store.jdbc().update("UPDATE coupon_redemptions SET status='APPLIED',redeemed_at=COALESCE(redeemed_at,?) WHERE order_id=? AND status IN ('RESERVED','APPLIED')", now, orderId);
+            sepay.insertLateCollectionRefund(orderId, payment, SePayGatewaySettings.PROVIDER, amount, "Cổng SePay Sandbox: khoản thu đến sau khi hủy đơn; chờ hoàn thủ công.", now);
+        } else if (coupon.isPresent() && collected.add(amount).compareTo(total) >= 0) {
+            int changed = payments.applyCouponRedemption(orderId, now);
             if (changed != 1) throw CommerceException.conflict("COUPON_RESERVATION_CHANGED", "Cần kiểm tra lượt ưu đãi của đơn.");
         }
         audit.appendSystem(orderId, "SEPAY_GATEWAY_CONFIRMED", Map.of("paymentId", payment, "status", row.get("status")),

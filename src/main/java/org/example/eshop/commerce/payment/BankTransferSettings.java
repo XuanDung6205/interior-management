@@ -1,7 +1,7 @@
 package org.example.eshop.commerce.payment;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.example.eshop.commerce.integration.DatabaseInfoRepository;
 import org.springframework.stereotype.Component;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -17,15 +17,15 @@ public class BankTransferSettings {
     private final String accountNumber;
     private final String accountHolder;
 
-    public BankTransferSettings(JdbcTemplate jdbc,
+    public BankTransferSettings(DatabaseInfoRepository database,
             @Value("${commerce.payments.bank.mode:UNCONFIGURED}") String mode,
             @Value("${commerce.payments.bank.bank-name:}") String bankName,
             @Value("${commerce.payments.bank.account-number:}") String accountNumber,
             @Value("${commerce.payments.bank.account-holder:}") String accountHolder) {
         this.mode=parseMode(mode);
         if(this.mode==Mode.DEMO) {
-            String database=jdbc.queryForObject("SELECT DATABASE()",String.class);
-            if(database==null || !(database.equals("furniture_shop_dev") || database.matches("furniture_shop_test_[A-Za-z0-9_]+"))) {
+            String name=database.currentDatabaseName();
+            if(name==null || !(name.equals("furniture_shop_dev") || name.matches("furniture_shop_test_[A-Za-z0-9_]+"))) {
                 throw new IllegalStateException("Chế độ chuyển khoản DEMO chỉ được bật trên cơ sở dữ liệu phát triển hoặc thử nghiệm.");
             }
             this.bankName="NGÂN HÀNG MINH HỌA - KHÔNG CHUYỂN TIỀN";

@@ -1,22 +1,22 @@
 package org.example.eshop.commerce.payment;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.example.eshop.commerce.integration.DatabaseInfoRepository;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class BankTransferSettingsTest {
-    private JdbcTemplate database(String name) {
-        var jdbc=mock(JdbcTemplate.class);
-        when(jdbc.queryForObject("SELECT DATABASE()",String.class)).thenReturn(name);
-        return jdbc;
+    private DatabaseInfoRepository database(String name) {
+        var database=mock(DatabaseInfoRepository.class);
+        when(database.currentDatabaseName()).thenReturn(name);
+        return database;
     }
     private BankTransferSettings manual(String bank,String account,String holder) {
-        return new BankTransferSettings(mock(JdbcTemplate.class),"MANUAL",bank,account,holder);
+        return new BankTransferSettings(mock(DatabaseInfoRepository.class),"MANUAL",bank,account,holder);
     }
     @Test void unconfiguredShowsClearNoticeWithoutPublishingAccountInformation() {
-        var settings=new BankTransferSettings(mock(JdbcTemplate.class),"UNCONFIGURED","Not enabled","000123456789","Not enabled");
+        var settings=new BankTransferSettings(mock(DatabaseInfoRepository.class),"UNCONFIGURED","Not enabled","000123456789","Not enabled");
         var result=settings.forOrder("NN-ORDER-001");
         assertThat(result).containsEntry("mode","UNCONFIGURED").containsEntry("configured",false).containsEntry("isDemo",false)
             .containsEntry("bankName",null).containsEntry("accountNumber",null).containsEntry("accountHolder",null)
@@ -44,7 +44,7 @@ class BankTransferSettingsTest {
         }
     }
     @Test void manualPreservesTrimmedPublicInstructionsAndLeadingZeroes() {
-        var settings=new BankTransferSettings(mock(JdbcTemplate.class)," manual ","  Ngân hàng kiểm thử  ","  000123456789  ","  CHU TAI KHOAN KIEM THU  ");
+        var settings=new BankTransferSettings(mock(DatabaseInfoRepository.class)," manual ","  Ngân hàng kiểm thử  ","  000123456789  ","  CHU TAI KHOAN KIEM THU  ");
         Map<String,Object> result=settings.forOrder("NN-20261117-ABC_123");
         assertThat(result).containsEntry("mode","MANUAL").containsEntry("configured",true).containsEntry("isDemo",false)
             .containsEntry("bankName","Ngân hàng kiểm thử").containsEntry("accountNumber","000123456789")
