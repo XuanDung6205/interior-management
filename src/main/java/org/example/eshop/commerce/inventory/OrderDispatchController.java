@@ -17,16 +17,16 @@ public class OrderDispatchController {
     public OrderDispatchController(OrderDispatchService service) { this.service = service; }
 
     @GetMapping
-    public OrderDispatchService.QueuePage queue(@RequestParam(defaultValue = "0") int page,
+    public InventoryResponses.QueuePage queue(@RequestParam(defaultValue = "0") int page,
                                                  @RequestParam(defaultValue = "20") int size) {
         return service.queue(page, size);
     }
 
     @GetMapping("/{orderId}/holds")
-    public OrderDispatchService.DispatchPreview holds(@PathVariable long orderId) { return service.preview(orderId); }
+    public InventoryResponses.DispatchPreview holds(@PathVariable long orderId) { return service.preview(orderId); }
 
     @PostMapping("/{orderId}/dispatch")
-    public OrderDispatchService.DispatchResult dispatch(@PathVariable long orderId,
+    public InventoryResponses.DispatchResult dispatch(@PathVariable long orderId,
             @Valid @RequestBody OrderDispatchRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String key) {
         return service.dispatch(orderId, request, key);

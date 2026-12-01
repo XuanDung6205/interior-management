@@ -28,25 +28,25 @@ public class StockOperationsController {
     public java.util.Map<String,Object> runReconciliation() {return reconciliation.run(access.requireStaff());}
 
     @GetMapping("/balances")
-    public StockOperationsService.StockBalanceView balance(@RequestParam long warehouseId, @RequestParam long variantId) {
+    public InventoryResponses.StockBalanceView balance(@RequestParam long warehouseId, @RequestParam long variantId) {
         return service.balance(warehouseId, variantId);
     }
 
     @GetMapping("/movements")
-    public StockOperationsService.MovementPage movements(@RequestParam(required = false) Long warehouseId,
+    public InventoryResponses.MovementPage movements(@RequestParam(required = false) Long warehouseId,
                                                          @RequestParam(defaultValue = "0") int page,
                                                          @RequestParam(defaultValue = "20") int size) {
         return service.movements(warehouseId, page, size);
     }
 
     @PostMapping("/adjustments")
-    public StockOperationsService.AdjustmentView adjust(@Valid @RequestBody StockAdjustmentRequest request,
+    public InventoryResponses.AdjustmentView adjust(@Valid @RequestBody StockAdjustmentRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String key) {
         return service.adjust(request, key);
     }
 
     @PostMapping("/transfers")
-    public StockOperationsService.TransferView transfer(@Valid @RequestBody StockTransferRequest request,
+    public InventoryResponses.TransferView transfer(@Valid @RequestBody StockTransferRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String key) {
         return service.transfer(request, key);
     }
