@@ -32,6 +32,8 @@ export default function ShipmentLifecyclePage() {
   const [scheduleFrom, setScheduleFrom] = useState('');
   const [scheduleTo, setScheduleTo] = useState('');
   const [installationAt, setInstallationAt] = useState('');
+  const [installerUserId, setInstallerUserId] = useState('');
+  const [installers, setInstallers] = useState([]);
   const [selected, setSelected] = useState(null);
   const [targetStatus, setTargetStatus] = useState('');
   const [reason, setReason] = useState('');
@@ -53,6 +55,12 @@ export default function ShipmentLifecyclePage() {
     return () => { active = false; };
   }, [client, filter, page, revision]);
 
+  useEffect(() => {
+    let active = true;
+    client.installers().then(value => { if (active) setInstallers(value); }).catch(value => { if (active) setError(value); });
+    return () => { active = false; };
+  }, [client]);
+
   function select(shipment) {
     setSelected(shipment);
     setScheduleShipment(null);
@@ -68,6 +76,7 @@ export default function ShipmentLifecyclePage() {
     setScheduleFrom(toLocalInput(shipment.scheduledFrom));
     setScheduleTo(toLocalInput(shipment.scheduledTo));
     setInstallationAt(toLocalInput(shipment.installationScheduledAt));
+    setInstallerUserId(shipment.installerUserId ? String(shipment.installerUserId) : '');
     setError(null);
   }
   async function sendSchedule(attempt) {
@@ -95,7 +104,7 @@ export default function ShipmentLifecyclePage() {
     if (localTimes.some(value => !value || Number.isNaN(new Date(value).getTime()))) return;
     const body = scheduleKind === 'DELIVERY'
       ? { kind: 'DELIVERY', scheduledFrom: new Date(scheduleFrom).toISOString(), scheduledTo: new Date(scheduleTo).toISOString() }
-      : { kind: 'INSTALLATION', installationAt: new Date(installationAt).toISOString() };
+      : { kind: 'INSTALLATION', installationAt: new Date(installationAt).toISOString(), installerUserId: installerUserId ? Number(installerUserId) : null };
     const attempt = { shipmentId: scheduleShipment.id, body, key: crypto.randomUUID() };
     sessionStorage.setItem(scheduleStorageKey, JSON.stringify(attempt));
     setPendingSchedule(attempt);
@@ -136,12 +145,13 @@ export default function ShipmentLifecyclePage() {
     {pendingSchedule && <div className="notice warning" role="status"><strong>Yêu cầu đặt lịch đang chờ kết quả.</strong><p>Vận đơn #{pendingSchedule.shipmentId}. Gửi lại đúng lịch và mã yêu cầu để kiểm tra.</p><button className="button secondary" disabled={busy} onClick={() => sendSchedule(pendingSchedule)}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra lịch và gửi lại'}</button></div>}
     {notice && <div className="notice success" role="status">{notice.replayed ? 'Cập nhật đã được ghi nhận trước đó.' : notice.scheduled ? 'Đã lưu lịch vận đơn.' : 'Đã cập nhật vận đơn.'} {notice.trackingNumber}: <Status value={notice.status} />.</div>}
     <section className="panel inventory-history" aria-label="Danh sách vận đơn"><div className="panel-heading"><div><span className="eyebrow">DANH SÁCH</span><h2>Vận đơn gần đây</h2></div><div className="shipment-filter"><label htmlFor="shipment-filter">Trạng thái</label><select id="shipment-filter" value={filter} onChange={event => { setFilter(event.target.value); setPage(0); setSelected(null); }}><option value="">Tất cả</option><option value="IN_TRANSIT">Đang vận chuyển</option><option value="FAILED">Giao thất bại</option><option value="DELIVERED">Đã giao</option><option value="RETURNED">Đã hoàn về</option></select></div></div>
-      {loading ? <Loading text="Đang tải vận đơn…" /> : history?.items.length ? <div className="inventory-receipt-list">{history.items.map(shipment => <article key={shipment.id} className="dispatch-queue-row"><div><strong>{shipment.orderNumber} · {shipment.trackingNumber}</strong><span>{shipment.carrier} · {shipment.warehouseCode} · Xuất {formatDate(shipment.shippedAt)}</span>{shipment.scheduledFrom && <span>Giao dự kiến: {formatDate(shipment.scheduledFrom)} – {formatDate(shipment.scheduledTo)}</span>}{shipment.installationScheduledAt && <span>Lắp dự kiến: {formatDate(shipment.installationScheduledAt)}</span>}</div><Status value={shipment.status} />{(transitions[shipment.status] || shipment.installationRequired && ['PENDING', 'SCHEDULED'].includes(shipment.installationStatus) && ['IN_TRANSIT', 'DELIVERED'].includes(shipment.status)) && <button type="button" className="button secondary" disabled={busy || !!pending || !!pendingSchedule} onClick={() => selectSchedule(shipment)}>Đặt lịch</button>}{transitions[shipment.status] && <button type="button" className="button secondary" disabled={busy || !!pending || !!pendingSchedule} onClick={() => select(shipment)}>Cập nhật giao hàng</button>}</article>)}</div> : !error && <p className="muted">Chưa có vận đơn phù hợp.</p>}
+      {loading ? <Loading text="Đang tải vận đơn…" /> : history?.items.length ? <div className="inventory-receipt-list">{history.items.map(shipment => <article key={shipment.id} className="dispatch-queue-row"><div><strong>{shipment.orderNumber} · {shipment.trackingNumber}</strong><span>{shipment.carrier} · {shipment.warehouseCode} · Xuất {formatDate(shipment.shippedAt)}</span>{shipment.scheduledFrom && <span>Giao dự kiến: {formatDate(shipment.scheduledFrom)} – {formatDate(shipment.scheduledTo)}</span>}{shipment.installationScheduledAt && <span>Lắp dự kiến: {formatDate(shipment.installationScheduledAt)}{shipment.installerName && ` · ${shipment.installerName}`}</span>}</div><Status value={shipment.status} />{(transitions[shipment.status] || shipment.installationRequired && ['PENDING', 'SCHEDULED'].includes(shipment.installationStatus) && ['IN_TRANSIT', 'DELIVERED'].includes(shipment.status)) && <button type="button" className="button secondary" disabled={busy || !!pending || !!pendingSchedule} onClick={() => selectSchedule(shipment)}>Đặt lịch</button>}{transitions[shipment.status] && <button type="button" className="button secondary" disabled={busy || !!pending || !!pendingSchedule} onClick={() => select(shipment)}>Cập nhật giao hàng</button>}</article>)}</div> : !error && <p className="muted">Chưa có vận đơn phù hợp.</p>}
       <Pager page={history} busy={loading || busy} onChange={setPage} />
     </section>
     {scheduleShipment && !pendingSchedule && <section className="panel inventory-receipt-panel" aria-label="Đặt lịch giao và lắp đặt"><div className="panel-heading"><div><span className="eyebrow">ĐẶT LỊCH</span><h2>{scheduleShipment.trackingNumber}</h2></div></div><form className="form-grid" onSubmit={submitSchedule}>
       <div className="form-field"><label htmlFor="schedule-kind">Loại lịch</label><select id="schedule-kind" value={scheduleKind} disabled={busy} onChange={event => setScheduleKind(event.target.value)}>{['IN_TRANSIT', 'FAILED'].includes(scheduleShipment.status) && <option value="DELIVERY">Giao hàng</option>}{scheduleShipment.installationRequired && ['PENDING', 'SCHEDULED'].includes(scheduleShipment.installationStatus) && ['IN_TRANSIT', 'DELIVERED'].includes(scheduleShipment.status) && <option value="INSTALLATION">Lắp đặt</option>}</select></div>
       {scheduleKind === 'DELIVERY' ? <><div className="form-field"><label htmlFor="schedule-from">Bắt đầu giao</label><input id="schedule-from" type="datetime-local" required value={scheduleFrom} disabled={busy} onChange={event => setScheduleFrom(event.target.value)} /></div><div className="form-field"><label htmlFor="schedule-to">Kết thúc giao</label><input id="schedule-to" type="datetime-local" required value={scheduleTo} disabled={busy} onChange={event => setScheduleTo(event.target.value)} /></div></> : <div className="form-field"><label htmlFor="installation-at">Thời gian lắp đặt</label><input id="installation-at" type="datetime-local" required value={installationAt} disabled={busy} onChange={event => setInstallationAt(event.target.value)} /></div>}
+      {scheduleKind === 'INSTALLATION' && <div className="form-field"><label htmlFor="installer-user">Nhân viên lắp đặt</label><select id="installer-user" value={installerUserId} onChange={event => setInstallerUserId(event.target.value)}><option value="">Chưa phân công</option>{installers.map(user => <option key={user.id} value={user.id}>{user.fullName}</option>)}</select></div>}
       <p className="muted wide">Thời gian hiển thị theo múi giờ trên thiết bị của bạn. Lịch đã lưu sẽ hiện trong chi tiết đơn của khách.</p><div className="editor-actions wide"><button className="button" disabled={busy || !!pending || (scheduleKind === 'DELIVERY' ? !scheduleFrom || !scheduleTo : !installationAt)}>{busy ? 'Đang lưu…' : 'Lưu lịch'}</button></div>
     </form></section>}
     {selected && !pending && <section className="panel inventory-receipt-panel" aria-label="Cập nhật trạng thái vận đơn"><div className="panel-heading"><div><span className="eyebrow">CẬP NHẬT</span><h2>{selected.trackingNumber}</h2></div></div><form className="form-grid" onSubmit={submit}>

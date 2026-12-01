@@ -1,8 +1,8 @@
 # Database nội thất — furniture_shop
 
-Schema bootstrap có 33 bảng nghiệp vụ chính và 12 bảng mở rộng, tổng cộng **45 bảng**. Runtime hiện tại có **50 bảng**: V008 thêm hai bảng thông báo, V013 thêm hai bảng vector/outbox, V016 thêm bảng token đặt lại mật khẩu (`password_reset_tokens`), V017 xóa bảng `warranty_requests` không sử dụng, V018 thêm `user_authentications` và sao chép hash LOCAL nguyên trạng, V019 xác minh bản sao trước khi xóa `users.password_hash`; V014 và V015 chỉ thêm cột/index/FK. Registry dùng chung ở `scripts/schema_registry.py` quy định thứ tự V001–V019 và tập tên bảng chính xác cho create/migrate, CI, release và recovery. Database được sử dụng là `furniture_shop` (hoặc `furniture_shop_dev` trong môi trường phát triển); database `eshop` cũ và các script khởi tạo/seed cũ đã được dọn theo yêu cầu.
+Schema bootstrap có 45 bảng. Runtime hiện tại có **55 bảng** qua V020. V020 tạo lại `warranty_requests` cho quy trình bảo hành sau khi V017 đã xóa bản chưa dùng; thêm phiếu đổi/sửa nội bộ và các bảng đối chiếu tồn kho. Registry ở `scripts/schema_registry.py` quy định thứ tự V001–V020 và tập bảng cho migration, CI và khôi phục. Database là `furniture_shop` hoặc `furniture_shop_dev` trong môi trường phát triển.
 
-Bộ SQL demo gộp 1 file: [tạo DB 50 bảng và nạp dữ liệu mẫu](demo/README.md).
+Bộ SQL demo gộp 1 file: [tạo DB 55 bảng và nạp dữ liệu mẫu](demo/README.md).
 
 ## Kết nối bằng HeidiSQL
 
@@ -28,7 +28,8 @@ Mật khẩu không được ghi trong repository, SQL hay tài liệu này. Kh�
 - `V017__drop_warranty_requests.sql`: xóa bảng `warranty_requests` chưa dùng trong runtime; tổng **49 bảng**.
 - `V018__user_authentications.sql`: tạo bảng phương thức đăng nhập và sao chép mọi hash LOCAL cùng ID người dùng, không mã hóa lại.
 - `V019__remove_legacy_user_password_hash.sql`: xóa cột hash cũ chỉ sau khi script migration xác nhận đủ số bản ghi và hash khớp tuyệt đối; nếu kiểm tra lỗi, migration dừng và giữ nguyên cột cũ.
-- Runtime cần đủ **V001–V019**. Dùng `scripts/db_manage.py migrate` hoặc `scripts/docker_db.py migrate` để có bước xác minh V018 trước khi V019 xóa cột nguồn.
+- `V020__tv4_aftercare_and_reconciliation.sql`: tạo lại `warranty_requests`, phiếu đổi/sửa gắn đơn gốc, và các bảng mốc/báo cáo đối chiếu tồn. Không tạo đơn hay thanh toán mới cho hàng thay thế.
+- Runtime cần đủ **V001–V020**. Dùng `scripts/db_manage.py migrate` hoặc `scripts/docker_db.py migrate`.
 - `verify_schema.py`: kiểm tra tích hợp bằng MariaDB CLI, chỉ chấp nhận tên `furniture_shop` hoặc `furniture_shop_test_*`.
 - `verification-fixture.sql`: dữ liệu kiểm thử bên trong transaction; script kiểm tra sẽ rollback, không phải dữ liệu mẫu để import.
 
@@ -44,7 +45,7 @@ Kiểm tra bằng PowerShell sau khi đặt `MYSQL_PWD` trong environment tạm 
 
 ```powershell
 python docs/database/verify_schema.py --database furniture_shop
-# Sau toàn bộ V001–V016, kiểm tra đúng 50 bảng:
+# Sau toàn bộ V001–V020, kiểm tra đúng 55 bảng:
 python docs/database/verify_schema.py --database furniture_shop --operations
 # Snapshot lịch sử V008–V012 dùng riêng --historical (đúng47bảng).
 ```

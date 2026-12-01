@@ -13,8 +13,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/inventory")
 public class StockOperationsController {
     private final StockOperationsService service;
+    private final InventoryReconciliationService reconciliation;
+    private final org.example.eshop.commerce.order.OrderAdminAccess access;
 
-    public StockOperationsController(StockOperationsService service) { this.service = service; }
+    public StockOperationsController(StockOperationsService service,InventoryReconciliationService reconciliation,
+            org.example.eshop.commerce.order.OrderAdminAccess access) {
+        this.service = service;this.reconciliation=reconciliation;this.access=access;
+    }
+
+    @GetMapping("/reconciliation")
+    public java.util.Map<String,Object> reconciliation() {return reconciliation.latest();}
+
+    @PostMapping("/reconciliation/run")
+    public java.util.Map<String,Object> runReconciliation() {return reconciliation.run(access.requireStaff());}
 
     @GetMapping("/balances")
     public StockOperationsService.StockBalanceView balance(@RequestParam long warehouseId, @RequestParam long variantId) {

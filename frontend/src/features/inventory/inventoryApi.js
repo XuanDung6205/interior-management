@@ -7,6 +7,9 @@ export const inventoryApi = api => ({
   }),
   balance: (warehouseId, variantId) => api.request(`/admin/inventory/balances?${new URLSearchParams({ warehouseId, variantId })}`),
   movements: page => api.request(`/admin/inventory/movements?${new URLSearchParams({ page, size: 20 })}`),
+  reconciliation: () => api.request('/admin/inventory/reconciliation'),
+  runReconciliation: () => api.request('/admin/inventory/reconciliation/run', { method: 'POST' }),
+  installers: () => api.request('/admin/inventory/shipments/installers'),
   adjust: (body, key) => api.request('/admin/inventory/adjustments', {
     method: 'POST', body, headers: { 'Idempotency-Key': key },
   }),

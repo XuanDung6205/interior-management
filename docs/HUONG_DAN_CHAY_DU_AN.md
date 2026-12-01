@@ -1,6 +1,6 @@
 # Hướng dẫn cài đặt và chạy dự án — Nếp Nhà
 
-Tài liệu này dành cho **tất cả thành viên trong nhóm** (máy mới lẫn máy đã từng chạy bản cũ). Làm đúng theo các bước bên dưới, mọi máy sẽ có **cùng một cấu trúc 50 bảng (`V001`–`V016`)** và **cùng bộ dữ liệu mẫu giống hệt nhau**.
+Tài liệu này dành cho **tất cả thành viên trong nhóm** (máy mới lẫn máy đã từng chạy bản cũ). Làm đúng theo các bước bên dưới, mọi máy sẽ có **cùng một cấu trúc 55 bảng (`V001`–`V020`)** và **cùng bộ dữ liệu mẫu giống hệt nhau**.
 
 ---
 
@@ -79,7 +79,7 @@ docker compose run --rm --build db-init init
 ```
 
 Khi thấy dòng:
-- `Verified furniture_shop_dev: V001-V016, 50 tables.`
+- `Verified furniture_shop_dev: V001-V020, 55 tables.`
 - `Seeded furniture_shop_dev: ...`
 
 là đã hoàn tất! Lệnh này **an toàn khi chạy lại** (chỉ bổ sung bảng/dữ liệu còn thiếu, không xóa đơn hàng hay tồn kho đang test).
@@ -123,7 +123,7 @@ docker compose up -d --build
 
 ## 6. Tài khoản đăng nhập & dữ liệu có sẵn
 
-Sau bước 4, mọi máy đều có sẵn **50 bảng (`V001`–`V016`)** cùng bộ dữ liệu giống hệt nhau:
+Sau bước 4, mọi máy đều có sẵn **55 bảng (`V001`–`V020`)** cùng bộ dữ liệu giống hệt nhau:
 - **Catalog:** 90 sản phẩm / 270 SKU (3 phiên bản mỗi sản phẩm), ảnh nội thất, thông số và tồn ban đầu tại kho `MAIN`.
 - **Nội dung:** Banner trang chủ (`HOME_HERO` + 6 ảnh `HOME_GALLERY`) và 3 bài viết đã xuất bản tại `/articles`.
 - **Mã giảm giá đang hoạt động:**

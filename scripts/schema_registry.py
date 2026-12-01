@@ -27,8 +27,9 @@ MIGRATIONS = (
     "V017__drop_warranty_requests.sql",
     "V018__user_authentications.sql",
     "V019__remove_legacy_user_password_hash.sql",
+    "V020__tv4_aftercare_and_reconciliation.sql",
 )
-LATEST_REVISION = "V019"
+LATEST_REVISION = "V020"
 MIGRATION_RANGE = "V001-" + LATEST_REVISION
 BASE_TABLES = frozenset("""
 users roles user_roles user_addresses categories rooms materials brands products
@@ -44,7 +45,8 @@ V014_TABLES = HISTORICAL_TABLES | {"vector_store", "commerce_vector_reindex_outb
 V016_TABLES = V014_TABLES | {"password_reset_tokens"}
 V017_TABLES = V016_TABLES - {"warranty_requests"}
 V018_TABLES = V017_TABLES | {"user_authentications"}
-LATEST_TABLES = V018_TABLES
+V020_TABLES = V018_TABLES | {"warranty_requests", "return_service_tickets", "inventory_reconciliation_baselines", "inventory_reconciliation_runs", "inventory_reconciliation_lines"}
+LATEST_TABLES = V020_TABLES
 SUPPORTED_TABLES = {
     "V012": HISTORICAL_TABLES,
     "V014": V014_TABLES,
@@ -52,6 +54,7 @@ SUPPORTED_TABLES = {
     "V016": V016_TABLES,
     "V017": V017_TABLES,
     "V018": V018_TABLES,
+    "V019": V018_TABLES,
     LATEST_REVISION: LATEST_TABLES,
 }
 ALL_SUPPORTED_TABLES = frozenset().union(*SUPPORTED_TABLES.values())

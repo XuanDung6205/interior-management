@@ -15,6 +15,7 @@ COPY pom.xml ./
 RUN mvn --batch-mode --no-transfer-progress dependency:go-offline
 COPY src/ src/
 COPY docs/database/ docs/database/
+COPY frontend/src/App.jsx frontend/src/App.jsx
 FROM java-base AS java-tests
 CMD ["mvn", "--batch-mode", "--no-transfer-progress", "test"]
 FROM java-base AS java-compiled

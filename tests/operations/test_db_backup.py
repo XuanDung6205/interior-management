@@ -221,14 +221,14 @@ class RecoveryTests(unittest.TestCase):
         self.assertIn("`id` <> 50", restored)
         self.assertIn("`id` != 51", restored)
 
-    def test_latest_native_vector_snapshot_roundtrips_all_50_tables_and_binary_rows(self):
+    def test_latest_native_vector_snapshot_roundtrips_all_55_tables_and_binary_rows(self):
         self.db = FakeDatabase(fixture_sql(latest=True))
         self.snapshot()
         manifest = backup.restore_backup(self.db, self.directory, "furniture_shop_test_restore_vector")
         self.assertEqual(LATEST_TABLES, set(manifest["tables"]))
         self.assertEqual(1, manifest["tables"]["vector_store"]["rows"])
         self.assertIn("0x0000803F00000000", self.db.databases["furniture_shop_test_restore_vector"])
-        self.assertEqual("commerce-50", manifest["schema_inventory"])
+        self.assertEqual("commerce-55", manifest["schema_inventory"])
 
     def test_historical_v1_manifest_remains_restorable_without_schema_revision(self):
         self.snapshot()

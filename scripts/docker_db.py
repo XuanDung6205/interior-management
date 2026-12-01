@@ -1,7 +1,7 @@
 """Docker and local one-command database helper. Credentials come from .env/environment.
 
 Actions:
-  migrate        Apply V001-V019 idempotently and verify 50 InnoDB tables.
+  migrate        Apply V001-V020 idempotently and verify 55 InnoDB tables.
   seed           Seed unified demo dataset (accounts, 90 products/270 SKUs, banners, articles, coupons).
   init           Run migrate + seed together (ideal for one-command dev & Docker startup).
   prepare-tests  Provision isolated test databases for Java integration tests.

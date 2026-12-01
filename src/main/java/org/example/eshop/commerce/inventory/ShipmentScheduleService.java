@@ -33,8 +33,8 @@ public class ShipmentScheduleService {
 
     private record Shipment(long orderId, String status, boolean installationRequired,
             String installationStatus) {}
-    private record Previous(long shipmentId, String kind, String from, String to, String installationAt) {}
-    private record Intent(String kind, Instant from, Instant to, Instant installationAt) {}
+    private record Previous(long shipmentId, String kind, String from, String to, String installationAt, Long installerUserId) {}
+    private record Intent(String kind, Instant from, Instant to, Instant installationAt, Long installerUserId) {}
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ShipmentLifecycleService.ShipmentView schedule(long id, ShipmentScheduleRequest request, String rawKey) {
@@ -54,7 +54,8 @@ public class ShipmentScheduleService {
         if (previous != null) {
             if (previous.shipmentId() != id || !previous.kind().equals(intent.kind())
                     || !previous.from().equals(value(intent.from())) || !previous.to().equals(value(intent.to()))
-                    || !previous.installationAt().equals(value(intent.installationAt()))) {
+                    || !previous.installationAt().equals(value(intent.installationAt()))
+                    || !java.util.Objects.equals(previous.installerUserId(), intent.installerUserId())) {
                 throw CommerceException.conflict("IDEMPOTENCY_CONFLICT", "Mã yêu cầu đã dùng cho lịch khác.");
             }
             return shipments.view(id, true);
@@ -82,26 +83,30 @@ public class ShipmentScheduleService {
                 throw CommerceException.conflict("INSTALLATION_NOT_READY", "Vận đơn không thể đặt lịch lắp đặt.");
             }
             validateFuture(intent.installationAt(), now);
-            jdbc.update("UPDATE shipments SET installation_scheduled_at=?,installation_status='SCHEDULED',updated_at=? WHERE id=?",
-                    utc(intent.installationAt()), utc(now), id);
+            if (intent.installerUserId() != null && !eligibleInstaller(intent.installerUserId())) {
+                throw CommerceException.badRequest("INVALID_INSTALLER", "Chọn nhân viên đang hoạt động để lắp đặt.");
+            }
+            jdbc.update("UPDATE shipments SET installation_scheduled_at=?,installation_status='SCHEDULED',installation_staff_id=?,updated_at=? WHERE id=?",
+                    utc(intent.installationAt()), intent.installerUserId(), utc(now), id);
         }
         jdbc.update("""
                 INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,after_data,request_id,created_at)
-                VALUES(?,'SHIPMENT_SCHEDULE','SHIPMENT',?,JSON_OBJECT('kind',?,'from',?,'to',?,'installationAt',?),?,?)
+                VALUES(?,'SHIPMENT_SCHEDULE','SHIPMENT',?,JSON_OBJECT('kind',?,'from',?,'to',?,'installationAt',?,'installerUserId',?),?,?)
                 """, actor, Long.toString(id), intent.kind(), value(intent.from()), value(intent.to()),
-                value(intent.installationAt()), key, utc(now));
+                value(intent.installationAt()), intent.installerUserId(), key, utc(now));
         return shipments.view(id, false);
     }
 
     private static Intent parse(ShipmentScheduleRequest request) {
         if (request == null || request.kind() == null) throw invalid();
         if ("DELIVERY".equals(request.kind())) {
-            if (request.installationAt() != null) throw invalid();
-            return new Intent("DELIVERY", instant(request.scheduledFrom()), instant(request.scheduledTo()), null);
+            if (request.installationAt() != null || request.installerUserId() != null) throw invalid();
+            return new Intent("DELIVERY", instant(request.scheduledFrom()), instant(request.scheduledTo()), null, null);
         }
         if ("INSTALLATION".equals(request.kind())) {
             if (request.scheduledFrom() != null || request.scheduledTo() != null) throw invalid();
-            return new Intent("INSTALLATION", null, null, instant(request.installationAt()));
+            if (request.installerUserId() != null && request.installerUserId() <= 0) throw invalid();
+            return new Intent("INSTALLATION", null, null, instant(request.installationAt()), request.installerUserId());
         }
         throw invalid();
     }
@@ -135,10 +140,32 @@ public class ShipmentScheduleService {
                   JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.kind')),
                   COALESCE(JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.from')),''),
                   COALESCE(JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.to')),''),
-                  COALESCE(JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.installationAt')),'')
+                  COALESCE(JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.installationAt')),''),
+                  CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.installerUserId'))='null' THEN NULL
+                       ELSE CAST(JSON_UNQUOTE(JSON_EXTRACT(after_data,'$.installerUserId')) AS UNSIGNED) END
                 FROM audit_logs WHERE entity_type='SHIPMENT' AND action='SHIPMENT_SCHEDULE' AND request_id=?
                 """, (rs, row) -> new Previous(rs.getLong(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getString(5)), key).stream().findFirst().orElse(null);
+                rs.getString(4), rs.getString(5), rs.getObject(6)==null?null:((Number)rs.getObject(6)).longValue()), key).stream().findFirst().orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> installers() {
+        access.requireStaff();
+        return jdbc.queryForList("""
+                SELECT u.id,u.full_name AS fullName FROM users u
+                WHERE u.status='ACTIVE' AND EXISTS (
+                  SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                  WHERE ur.user_id=u.id AND r.code IN ('ADMIN','STAFF'))
+                ORDER BY u.full_name,u.id
+                """);
+    }
+
+    private boolean eligibleInstaller(long id) {
+        return !jdbc.queryForList("""
+                SELECT u.id FROM users u WHERE u.id=? AND u.status='ACTIVE'
+                AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                            WHERE ur.user_id=u.id AND r.code IN ('ADMIN','STAFF'))
+                """, Long.class, id).isEmpty();
     }
 
     private static LocalDateTime utc(Instant value) { return LocalDateTime.ofInstant(value, ZoneOffset.UTC); }

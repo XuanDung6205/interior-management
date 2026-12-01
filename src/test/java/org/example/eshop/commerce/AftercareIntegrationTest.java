@@ -29,6 +29,7 @@ class AftercareIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper mapper;
     @Autowired WebApplicationContext context;
+    @Autowired org.example.eshop.commerce.inventory.InventoryReconciliationService reconciliation;
     MockMvc mvc;
     final CommercePrincipal admin=new CommercePrincipal(101L,"admin","Admin",null,Set.of("ADMIN"));
     final CommercePrincipal customer=new CommercePrincipal(102L,"customer","Customer",null,Set.of("CUSTOMER"));
@@ -36,9 +37,9 @@ class AftercareIntegrationTest {
     final CommercePrincipal staff=new CommercePrincipal(104L,"staff","Staff",null,Set.of("STAFF"));
     @BeforeEach void setup(){
         assertTrue(db.queryForObject("SELECT DATABASE()",String.class).startsWith("furniture_shop_test_"));db.execute("DROP TRIGGER IF EXISTS commerce_payment_audit_fail");
-        for(String t:List.of("audit_logs","refunds","return_items","return_requests","payment_events","payments","shipment_items","shipments","inventory_movements","inventory_reservations","coupon_redemptions","order_status_history","order_addresses","order_items","orders","cart_items","carts","coupons","user_addresses","inventory_balances","product_images","variant_materials","product_variants","products","categories","user_roles","users"))db.update("DELETE FROM "+t);
+        for(String t:List.of("audit_logs","inventory_reconciliation_lines","inventory_reconciliation_runs","inventory_reconciliation_baselines","warranty_requests","return_service_tickets","refunds","return_items","return_requests","payment_events","payments","shipment_items","shipments","inventory_movements","inventory_reservations","coupon_redemptions","order_status_history","order_addresses","order_items","orders","cart_items","carts","coupons","user_addresses","inventory_balances","product_images","variant_materials","product_variants","products","categories","user_roles","users"))db.update("DELETE FROM "+t);
         for(var actor:List.of(admin,customer,other,staff)){db.update("INSERT INTO users(id,username,email,full_name) VALUES(?,?,?,?)",actor.id(),actor.getUsername(),actor.getUsername()+"@example.invalid",actor.getUsername());db.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?",actor.id(),actor.roles().iterator().next());}
-        db.update("INSERT INTO categories(id,name,slug) VALUES(1001,'Sofa','payment-sofa')");db.update("INSERT INTO products(id,category_id,name,slug,status,assembly_required) VALUES(1001,1001,'Sofa payment','payment-sofa','ACTIVE',true)");db.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price) VALUES(1001,1001,'PAY-KEM','cream','Kem',1000000)");db.update("INSERT INTO inventory_balances(warehouse_id,variant_id,on_hand_quantity) SELECT id,1001,50 FROM warehouses WHERE code='MAIN'");
+        db.update("INSERT INTO categories(id,name,slug) VALUES(1001,'Sofa','payment-sofa')");db.update("INSERT INTO products(id,category_id,name,slug,status,assembly_required,warranty_months) VALUES(1001,1001,'Sofa payment','payment-sofa','ACTIVE',true,24)");db.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price) VALUES(1001,1001,'PAY-KEM','cream','Kem',1000000)");db.update("INSERT INTO inventory_balances(warehouse_id,variant_id,on_hand_quantity) SELECT id,1001,50 FROM warehouses WHERE code='MAIN'");
         mvc=webAppContextSetup(context).apply(springSecurity()).build();
     }
     JsonNode json(MvcResult r)throws Exception{return mapper.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8));}
@@ -55,7 +56,7 @@ class AftercareIntegrationTest {
     JsonNode create(long order,String method,String key,int expected)throws Exception{return json(mvc.perform(post("/api/orders/"+order+"/payments").with(user(customer)).with(csrf()).header("Idempotency-Key",key).contentType("application/json").content(mapper.writeValueAsString(Map.of("method",method)))).andExpect(status().is(expected)).andReturn());}
     int count(String table){return db.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class);}
     void cancel(long order)throws Exception{mvc.perform(post("/api/orders/"+order+"/cancel").with(user(customer)).with(csrf()).contentType("application/json").content("{\"reason\":\"Đổi ý\"}")).andExpect(status().isOk());}
-    @AfterEach void removeReturnFixtures(){db.execute("DROP TRIGGER IF EXISTS commerce_aftercare_audit_fail");db.update("DELETE FROM refunds WHERE return_request_id IS NOT NULL");db.update("DELETE FROM return_items");db.update("DELETE FROM return_requests");}
+    @AfterEach void removeReturnFixtures(){db.execute("DROP TRIGGER IF EXISTS commerce_aftercare_audit_fail");db.update("DELETE FROM inventory_reconciliation_lines");db.update("DELETE FROM inventory_reconciliation_runs");db.update("DELETE FROM inventory_reconciliation_baselines");db.update("DELETE FROM warranty_requests");db.update("DELETE FROM return_service_tickets");db.update("DELETE FROM refunds WHERE return_request_id IS NOT NULL");db.update("DELETE FROM return_items");db.update("DELETE FROM return_requests");}
     long funded()throws Exception{long id=order(customer,"COD");confirm(payment(id),admin,"COLLECT-"+id,"",200);return id;}
     long cancelled()throws Exception{long id=funded();cancel(id);return id;}
     long refund(long order){return db.queryForObject("SELECT id FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1",Long.class,order);}
@@ -93,5 +94,96 @@ class AftercareIntegrationTest {
     }
     @Test void duplicateReceiptRaceRestocksOnceAndMalformedLinesCannotMutate()throws Exception{
         long id=delivered(),r=request(id);decide(r,staff,"APPROVE","Approved",200);postAs("/api/admin/aftercare/returns/"+r+"/receive",customer,receipt(r,1,1),403);postAs("/api/admin/aftercare/returns/"+r+"/receive",staff,Map.of("warehouseId",warehouse(),"acknowledged",true,"items",List.of()),400);var body=receipt(r,1,0);var pool=Executors.newFixedThreadPool(2);var start=new CountDownLatch(1);try{var a=pool.submit(()->{start.await();return receive(r,body,200);});var b=pool.submit(()->{start.await();return receive(r,body,200);});start.countDown();a.get(20,TimeUnit.SECONDS);b.get(20,TimeUnit.SECONDS);}finally{pool.shutdownNow();}assertEquals(48,db.queryForObject("SELECT on_hand_quantity FROM inventory_balances",Integer.class));assertEquals(1,db.queryForObject("SELECT received_quantity FROM return_items WHERE return_request_id=?",Integer.class,r));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM inventory_movements WHERE movement_type='RETURN'",Integer.class));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE action='RETURN_RECEIVED'",Integer.class));
+    }
+    @Test void warrantyUsesDeliveredSnapshotAndTracksAssigneeScheduleAndResult()throws Exception{
+        long order=delivered(),line=item(order);
+        var body=Map.of("orderItemId",line,"quantity",1,"issueDescription","Loose joint",
+                "contactName","Customer","contactPhone","0901234567","serviceAddress","12 Test");
+        var first=json(mvc.perform(post("/api/orders/"+order+"/warranties").with(user(customer)).with(csrf())
+                .header("Idempotency-Key","warranty-one-key").contentType("application/json")
+                .content(mapper.writeValueAsString(body))).andExpect(status().isCreated()).andReturn());
+        assertEquals(1,first.get("warranties").size());
+        mvc.perform(post("/api/orders/"+order+"/warranties").with(user(other)).with(csrf())
+                .header("Idempotency-Key","warranty-other-key").contentType("application/json")
+                .content(mapper.writeValueAsString(body))).andExpect(status().isNotFound());
+        json(mvc.perform(post("/api/orders/"+order+"/warranties").with(user(customer)).with(csrf())
+                .header("Idempotency-Key","warranty-one-key").contentType("application/json")
+                .content(mapper.writeValueAsString(body))).andExpect(status().isCreated()).andReturn());
+        assertEquals(1,count("warranty_requests"));
+        long id=first.get("warranties").get(0).get("id").asLong();
+        String date=java.time.Instant.now().plusSeconds(86400).toString();
+        postAs("/api/admin/aftercare/warranties/"+id+"/action",staff,
+                Map.of("action","APPROVE","assigneeId",staff.id(),"scheduledAt",date,"note","Inspection booked"),200);
+        postAs("/api/admin/aftercare/warranties/"+id+"/action",staff,Map.of("action","START","note","Inspection started"),200);
+        var done=postAs("/api/admin/aftercare/warranties/"+id+"/action",staff,
+                Map.of("action","COMPLETE","note","Joint repaired"),200);
+        assertEquals("COMPLETED",done.get("warranties").get(0).get("status").asText());
+        assertEquals("Joint repaired",db.queryForObject("SELECT resolution_note FROM warranty_requests WHERE id=?",String.class,id));
+        assertEquals(0,count("refunds"));
+    }
+    @Test void exchangeTicketShipsSameSkuWithoutNewOrderOrPayment()throws Exception{
+        long order=delivered(),line=item(order);
+        var request=Map.of("reason","Damaged leg","resolution","EXCHANGE",
+                "items",List.of(Map.of("orderItemId",line,"quantity",1)));
+        var response=json(mvc.perform(post("/api/orders/"+order+"/returns").with(user(customer)).with(csrf())
+                .header("Idempotency-Key","exchange-one-key").contentType("application/json")
+                .content(mapper.writeValueAsString(request))).andExpect(status().isCreated()).andReturn());
+        long returned=response.get("selectedReturnId").asLong();
+        decide(returned,staff,"APPROVE","Eligible",200);
+        receive(returned,receipt(returned,1,0),200);
+        long ticket=db.queryForObject("SELECT id FROM return_service_tickets",Long.class);
+        int orders=count("orders"),payments=count("payments");
+        var sent=postAs("/api/admin/aftercare/service-tickets/"+ticket+"/action",staff,
+                Map.of("action","DISPATCH","warehouseId",warehouse(),"carrier","TEST",
+                        "trackingNumber","REPLACEMENT-001","note","Replacement handed to carrier","acknowledged",true),200);
+        assertEquals("DISPATCHED",sent.get("serviceTickets").get(0).get("status").asText());
+        assertEquals(47,db.queryForObject("SELECT on_hand_quantity FROM inventory_balances",Integer.class));
+        assertEquals(-1,db.queryForObject("SELECT quantity_delta FROM inventory_movements WHERE idempotency_key=?",Integer.class,"service-ticket:"+ticket));
+        assertEquals(orders,count("orders"));assertEquals(payments,count("payments"));
+        postAs("/api/admin/aftercare/service-tickets/"+ticket+"/action",staff,
+                Map.of("action","COMPLETE","note","Customer confirmed receipt","acknowledged",true),200);
+        assertEquals("COMPLETED",db.queryForObject("SELECT status FROM return_requests WHERE id=?",String.class,returned));
+    }
+    @Test void reconciliationReportsUnexplainedStockWithoutChangingIt()throws Exception{
+        var first=reconciliation.run(null);
+        assertEquals(0,((Number)((Map<?,?>)first.get("run")).get("discrepancyCount")).intValue());
+        db.update("UPDATE inventory_balances SET on_hand_quantity=on_hand_quantity+1 WHERE warehouse_id=? AND variant_id=1001",warehouse());
+        var second=reconciliation.run(null);
+        assertEquals(1,((Number)((Map<?,?>)second.get("run")).get("discrepancyCount")).intValue());
+        assertEquals(51,db.queryForObject("SELECT on_hand_quantity FROM inventory_balances WHERE variant_id=1001",Integer.class));
+    }
+    @Test void installationScheduleAssignsActiveStaffAndCompletionKeepsAssignment()throws Exception{
+        long order=delivered(), shipment=db.queryForObject("SELECT id FROM shipments WHERE order_id=?",Long.class,order);
+        var date=java.time.Instant.now().plusSeconds(86400).toString();
+        var schedule=Map.of("kind","INSTALLATION","installationAt",date,"installerUserId",staff.id());
+        var first=json(mvc.perform(post("/api/admin/inventory/shipments/"+shipment+"/schedule")
+                .with(user(admin)).with(csrf()).header("Idempotency-Key","install-assign-key")
+                .contentType("application/json").content(mapper.writeValueAsString(schedule)))
+                .andExpect(status().isOk()).andReturn());
+        assertEquals(staff.id(),first.get("installerUserId").asLong());
+        assertEquals(staff.id(),db.queryForObject("SELECT installation_staff_id FROM shipments WHERE id=?",Long.class,shipment));
+        postAs("/api/admin/aftercare/shipments/"+shipment+"/installation",admin,
+                Map.of("reference","INSTALL-ASSIGNED-001","note","Handover complete","acknowledged",true),200);
+        assertEquals(staff.id(),db.queryForObject("SELECT installation_staff_id FROM shipments WHERE id=?",Long.class,shipment));
+    }
+    @Test void repairTicketRequiresInspectionAndNeverAddsSaleableStock()throws Exception{
+        long order=delivered();
+        var request=Map.of("reason","Broken frame","resolution","REPAIR",
+                "items",List.of(Map.of("orderItemId",item(order),"quantity",1)));
+        long returned=json(mvc.perform(post("/api/orders/"+order+"/returns").with(user(customer)).with(csrf())
+                .header("Idempotency-Key","repair-one-key").contentType("application/json")
+                .content(mapper.writeValueAsString(request))).andExpect(status().isCreated()).andReturn())
+                .get("selectedReturnId").asLong();
+        decide(returned,staff,"APPROVE","Repair eligible",200);
+        assertEquals("VALIDATION_ERROR",receive(returned,receipt(returned,1,1),400).get("code").asText());
+        receive(returned,receipt(returned,1,0),200);
+        long ticket=db.queryForObject("SELECT id FROM return_service_tickets",Long.class);
+        postAs("/api/admin/aftercare/service-tickets/"+ticket+"/action",staff,
+                Map.of("action","START","assigneeId",staff.id(),"note","Repair begun","acknowledged",true),200);
+        postAs("/api/admin/aftercare/service-tickets/"+ticket+"/action",staff,
+                Map.of("action","COMPLETE","note","Frame fixed and handed back","acknowledged",true),200);
+        assertEquals("COMPLETED",db.queryForObject("SELECT status FROM return_requests WHERE id=?",String.class,returned));
+        assertEquals(48,db.queryForObject("SELECT on_hand_quantity FROM inventory_balances",Integer.class));
+        assertEquals(0,count("refunds"));
     }
 }

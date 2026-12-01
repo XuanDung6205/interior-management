@@ -10,6 +10,24 @@ const definitiveErrors = new Set(['INVALID_ADJUSTMENT', 'INVALID_TRANSFER', 'INV
   'VALIDATION_ERROR', 'STOCK_RESERVED', 'STOCK_UNAVAILABLE', 'STOCK_LIMIT', 'STOCK_CHANGED',
   'WAREHOUSE_INACTIVE', 'NOT_FOUND', 'IDEMPOTENCY_CONFLICT']);
 
+function ReconciliationPanel({ client, revision }) {
+  const [report, setReport] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    client.reconciliation().then(value => { if (active) setReport(value); }).catch(value => { if (active) setError(value); });
+    return () => { active = false; };
+  }, [client, revision]);
+  async function run() {
+    setBusy(true);setError(null);
+    try { setReport(await client.runReconciliation()); }
+    catch (failure) { setError(failure); }
+    finally { setBusy(false); }
+  }
+  return <section className="panel inventory-history" aria-label="Đối chiếu tồn kho"><div className="panel-heading"><div><span className="eyebrow">KIỂM TRA ĐỊNH KỲ</span><h2>Đối chiếu tồn kho</h2></div><button className="button secondary" onClick={run} disabled={busy}>{busy ? 'Đang đối chiếu…' : 'Đối chiếu ngay'}</button></div><p>So sánh tồn ghi nhận với biến động sau mốc ban đầu, và số giữ hàng với phiếu giữ còn hiệu lực. Sai lệch được lưu để điều tra; hệ thống không tự sửa tồn.</p><ErrorNotice error={error} />{report?.run?.id ? <><p role="status">Lần #{report.run.id} · {formatDate(report.run.startedAt)} · {report.run.checkedCount} SKU tại kho · {report.run.discrepancyCount} sai lệch</p>{report.lines.map(line => <article key={`${line.warehouseId}-${line.variantId}`} className="inventory-receipt-row"><strong>{line.warehouseCode} · {line.sku}</strong><p>Tồn ghi nhận {line.recordedOnHand}, theo biến động {line.expectedOnHand}; giữ hàng ghi nhận {line.recordedReserved}, theo phiếu {line.expectedReserved}.</p></article>)}</> : <p className="muted">Chưa có lần đối chiếu nào.</p>}</section>;
+}
+
 export default function StockOperationsPage() {
   const { api, session } = useCommerce();
   const client = useMemo(() => inventoryApi(api), [api]);
@@ -126,5 +144,6 @@ export default function StockOperationsPage() {
       {loading ? <Loading text="Đang tải lịch sử kho…" /> : history?.items.length ? <div className="inventory-receipt-list">{history.items.map(item => <article key={item.id} className="inventory-receipt-row"><div><strong>{item.sku}</strong><span>{item.warehouseCode} · {formatDate(item.createdAt)}</span></div><div><strong>{item.quantityDelta > 0 ? '+' : ''}{item.quantityDelta}</strong><span>{item.type} · {item.referenceCode}</span></div><p>{item.reason}</p></article>)}</div> : !error && <p className="muted">Chưa có biến động kho nào.</p>}
       <Pager page={history} busy={loading || busy} onChange={setPage} />
     </section>
+    <ReconciliationPanel client={client} revision={revision} />
   </>;
 }
