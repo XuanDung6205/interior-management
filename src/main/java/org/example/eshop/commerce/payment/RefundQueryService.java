@@ -10,14 +10,13 @@ import java.util.*;
 @Service
 @Transactional(readOnly=true)
 public class RefundQueryService {
-    private final OrderStore store;private final OrderAdminAccess access;private final RefundPolicy policy;private final SePayRefundSettings sepay;
-    public RefundQueryService(OrderStore store,OrderAdminAccess access,RefundPolicy policy,SePayRefundSettings sepay){this.store=store;this.access=access;this.policy=policy;this.sepay=sepay;}
-    private static final String COLUMNS="r.id,r.order_id AS orderId,r.payment_id AS paymentId,r.return_request_id AS returnRequestId,r.provider,r.status,r.amount,r.currency,r.reason,r.provider_refund_id AS reference,r.confirmation_note AS confirmationNote,r.resolution_note AS resolutionNote,r.processed_by AS processorId,r.completed_at AS completedAt,r.created_at AS createdAt,r.updated_at AS updatedAt,r.sepay_execution_state AS sepayExecutionState,r.sepay_request_key AS sepayRequestKey,r.sepay_refund_id AS sepayRefundId";
-    long orderId(long refund){var found=store.jdbc().query("SELECT order_id FROM refunds WHERE id=?",(rs,n)->rs.getLong(1),refund);if(found.isEmpty())throw CommerceException.notFound("Không tìm thấy yêu cầu hoàn tiền.");return found.get(0);}
-    List<Map<String,Object>> payments(long id,boolean lock){return store.rows("SELECT id,method,provider,status,amount,currency,sepay_transaction_id AS sepayTransactionId,sepay_bank_account_id AS sepayBankAccountId FROM payments WHERE order_id=? ORDER BY id"+(lock?" FOR UPDATE":""),id);}
-    List<Map<String,Object>> refunds(long id,boolean lock){return store.rows("SELECT "+COLUMNS+(lock?"":",u.full_name AS processorName")+" FROM refunds r"+(lock?"":" LEFT JOIN users u ON u.id=r.processed_by")+" WHERE r.order_id=? ORDER BY r.id"+(lock?" FOR UPDATE":""),id);}
-    public Map<String,Object> order(long id){access.requireStaff();return summary(store.find(id,false),null);}
-    public Map<String,Object> detail(long id){access.requireStaff();return summary(store.find(orderId(id),false),id);}
+    private final PaymentRepository rows;private final OrderAdminAccess access;private final RefundPolicy policy;private final SePayRefundSettings sepay;
+    public RefundQueryService(PaymentRepository rows,OrderAdminAccess access,RefundPolicy policy,SePayRefundSettings sepay){this.rows=rows;this.access=access;this.policy=policy;this.sepay=sepay;}
+    long orderId(long refund){return rows.findOrderIdOfRefund(refund).orElseThrow(()->CommerceException.notFound("Không tìm thấy yêu cầu hoàn tiền."));}
+    List<Map<String,Object>> payments(long id,boolean lock){return rows.findRefundablePayments(id,lock);}
+    List<Map<String,Object>> refunds(long id,boolean lock){return rows.findRefunds(id,lock);}
+    public Map<String,Object> order(long id){access.requireStaff();return summary(rows.findOrder(id),null);}
+    public Map<String,Object> detail(long id){access.requireStaff();return summary(rows.findOrder(orderId(id)),id);}
     Map<String,Object> summary(Map<String,Object> order,Long selected){
         long id=((Number)order.get("id")).longValue();var payments=payments(id,false);var refunds=refunds(id,false);var returns=policy.eligibleReturns(order,refunds);
         BigDecimal collected=payments.stream().filter(p->"SUCCEEDED".equals(p.get("status"))).map(p->RefundPolicy.money(p.get("amount"))).reduce(BigDecimal.ZERO,BigDecimal::add);
@@ -40,10 +39,9 @@ public class RefundQueryService {
     }
     public Map<String,Object> list(int page,int size,String status,String query){
         access.requireStaff();status=status.trim();query=query.trim();if(page<0||size<1||size>100||query.length()>150||!status.isEmpty()&&!Set.of("PENDING","SUCCEEDED","FAILED","CANCELLED").contains(status))throw CommerceException.badRequest("INVALID_FILTER","Bộ lọc hoặc phân trang không hợp lệ.");
-        var args=new ArrayList<Object>();String where=" WHERE 1=1";if(!status.isEmpty()){where+=" AND r.status=?";args.add(status);}if(!query.isEmpty()){where+=" AND LOCATE(?,CONCAT_WS(' ',o.order_number,u.username,u.full_name,r.provider_refund_id))>0";args.add(query);}
-        String from=" FROM refunds r JOIN orders o ON o.id=r.order_id LEFT JOIN users u ON u.id=o.user_id";long count=store.jdbc().queryForObject("SELECT COUNT(*)"+from+where,Long.class,args.toArray());args.add(size);args.add((long)page*size);
-        var rows=store.rows("SELECT "+COLUMNS+",v.full_name AS processorName,o.order_number AS orderNumber,o.status AS orderStatus,u.id AS customerId,u.username,u.full_name AS fullName,p.method AS paymentMethod,p.provider AS paymentProvider,p.status AS paymentStatus,p.sepay_transaction_id AS sepayTransactionId,p.sepay_bank_account_id AS sepayBankAccountId"+from+" JOIN payments p ON p.id=r.payment_id LEFT JOIN users v ON v.id=r.processed_by"+where+" ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?",args.toArray());
-        var items=new ArrayList<Map<String,Object>>();for(var row:rows){var p=new LinkedHashMap<String,Object>();p.put("method",row.get("paymentMethod"));p.put("provider",row.get("paymentProvider"));p.put("status",row.get("paymentStatus"));p.put("sepayTransactionId",row.get("sepayTransactionId"));p.put("sepayBankAccountId",row.get("sepayBankAccountId"));var r=new LinkedHashMap<>(row);for(String field:List.of("paymentMethod","paymentProvider","paymentStatus","orderNumber","orderStatus","customerId","username","fullName","sepayTransactionId","sepayBankAccountId"))r.remove(field);var item=view(r,p);item.put("orderNumber",row.get("orderNumber"));item.put("orderStatus",row.get("orderStatus"));var customer=new LinkedHashMap<String,Object>();customer.put("id",row.get("customerId"));customer.put("username",row.get("username"));customer.put("fullName",row.get("fullName"));item.put("customer",customer);items.add(item);}
+        long count=rows.countStaffRefunds(status,query);
+        var found=rows.findStaffRefunds(status,query,size,(long)page*size);
+        var items=new ArrayList<Map<String,Object>>();for(var row:found){var p=new LinkedHashMap<String,Object>();p.put("method",row.get("paymentMethod"));p.put("provider",row.get("paymentProvider"));p.put("status",row.get("paymentStatus"));p.put("sepayTransactionId",row.get("sepayTransactionId"));p.put("sepayBankAccountId",row.get("sepayBankAccountId"));var r=new LinkedHashMap<>(row);for(String field:List.of("paymentMethod","paymentProvider","paymentStatus","orderNumber","orderStatus","customerId","username","fullName","sepayTransactionId","sepayBankAccountId"))r.remove(field);var item=view(r,p);item.put("orderNumber",row.get("orderNumber"));item.put("orderStatus",row.get("orderStatus"));var customer=new LinkedHashMap<String,Object>();customer.put("id",row.get("customerId"));customer.put("username",row.get("username"));customer.put("fullName",row.get("fullName"));item.put("customer",customer);items.add(item);}
         return Map.of("items",items,"page",page,"size",size,"totalElements",count,"totalPages",(count+size-1)/size);
     }
 }

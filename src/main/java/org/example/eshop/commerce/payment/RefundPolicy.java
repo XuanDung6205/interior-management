@@ -1,7 +1,6 @@
 package org.example.eshop.commerce.payment;
 
 import org.example.eshop.commerce.common.CommerceException;
-import org.example.eshop.commerce.order.OrderStore;
 import org.springframework.stereotype.Component;
 import java.math.*;
 import java.util.*;
@@ -9,8 +8,8 @@ import java.util.*;
 /** Pure eligibility over persisted finance/return snapshots; callers lock the order root for writes. */
 @Component
 public class RefundPolicy {
-    private final OrderStore store;
-    public RefundPolicy(OrderStore store){this.store=store;}
+    private final PaymentRepository rows;
+    public RefundPolicy(PaymentRepository rows){this.rows=rows;}
     static BigDecimal money(Object value){return new BigDecimal(value.toString());}
     static String amount(BigDecimal value){return value.setScale(2,RoundingMode.HALF_UP).toPlainString();}
     static boolean manual(Map<String,Object> payment){return "SUCCEEDED".equals(payment.get("status"))&&(PaymentQueryService.manual(payment)||SePaySettings.PROVIDER.equals(payment.get("provider"))||SePayGatewaySettings.PROVIDER.equals(payment.get("provider")));}
@@ -22,28 +21,12 @@ public class RefundPolicy {
     }
     List<Map<String,Object>> eligibleReturns(Map<String,Object> order,List<Map<String,Object>> refunds){
         long id=((Number)order.get("id")).longValue();BigDecimal subtotal=money(order.get("subtotal"));
-        var candidates=store.rows("""
-            SELECT rr.id,rr.return_number AS returnNumber,
-              COALESCE(SUM(ri.received_quantity*oi.unit_price),0) AS receivedValue,
-              COALESCE(SUM(CASE WHEN ri.received_quantity>oi.quantity THEN 1 ELSE 0 END),0) AS invalidLines
-            FROM return_requests rr JOIN return_items ri ON ri.return_request_id=rr.id AND ri.order_id=rr.order_id
-            JOIN order_items oi ON oi.id=ri.order_item_id AND oi.order_id=ri.order_id
-            WHERE rr.order_id=? AND rr.status IN ('RECEIVED','COMPLETED') AND rr.resolution='REFUND'
-              AND rr.approved_by IS NOT NULL
-            GROUP BY rr.id,rr.return_number ORDER BY rr.id
-            """,id);
+        var candidates=rows.findReturnCandidates(id);
         if(candidates.isEmpty()||subtotal.signum()<=0)return List.of();
         // Two received returns cannot legitimately claim the same original quantity twice.
-        int invalid=store.jdbc().queryForObject("""
-            SELECT COUNT(*) FROM (SELECT oi.id FROM return_items ri
-              JOIN return_requests rr ON rr.id=ri.return_request_id AND rr.order_id=ri.order_id
-              JOIN order_items oi ON oi.id=ri.order_item_id AND oi.order_id=ri.order_id
-              WHERE rr.order_id=? AND rr.status IN ('RECEIVED','COMPLETED')
-                AND rr.resolution='REFUND' AND rr.approved_by IS NOT NULL
-              GROUP BY oi.id,oi.quantity HAVING SUM(ri.received_quantity)>oi.quantity) invalid_returns
-            """,Integer.class,id);
+        int invalid=rows.countOverclaimedItems(id);
         if(invalid>0)return List.of();
-        BigDecimal collected=store.jdbc().queryForObject("SELECT COALESCE(SUM(amount),0) FROM payments WHERE order_id=? AND status='SUCCEEDED'",BigDecimal.class,id);
+        BigDecimal collected=rows.sumCollected(id);
         var results=new ArrayList<Map<String,Object>>();
         for(var row:candidates){
             if(money(row.get("invalidLines")).signum()>0||money(row.get("receivedValue")).signum()<=0)continue;
