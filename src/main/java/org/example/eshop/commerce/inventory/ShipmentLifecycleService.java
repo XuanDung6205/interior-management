@@ -42,7 +42,7 @@ public class ShipmentLifecycleService {
             String warehouseCode, String carrier, String trackingNumber, String status,
             String shippedAt, String deliveredAt, String scheduledFrom, String scheduledTo,
             boolean installationRequired, String installationStatus, String installationScheduledAt,
-            boolean replayed) {}
+            Long installerUserId, String installerName, boolean replayed) {}
     public record ShipmentPage(List<ShipmentView> items, int page, int size, long totalElements, int totalPages) {}
     private record Shipment(long id, long orderId, long warehouseId, String status) {}
     private record Owner(long id, Long userId, String status, Long couponId) {}
@@ -65,14 +65,16 @@ public class ShipmentLifecycleService {
         var items = jdbc.query("""
                 SELECT s.id,s.order_id,o.order_number,s.warehouse_id,w.code,s.carrier,s.tracking_number,
                        s.status,s.shipped_at,s.delivered_at,s.scheduled_from,s.scheduled_to,
-                       s.installation_required,s.installation_status,s.installation_scheduled_at FROM shipments s
+                       s.installation_required,s.installation_status,s.installation_scheduled_at,
+                       s.installation_staff_id,installer.full_name FROM shipments s
                 JOIN orders o ON o.id=s.order_id JOIN warehouses w ON w.id=s.warehouse_id
+                LEFT JOIN users installer ON installer.id=s.installation_staff_id
                 """ + where + " ORDER BY s.id DESC LIMIT ? OFFSET ?",
                 (rs, row) -> new ShipmentView(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getLong(4),
                         rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8),
                         utc(rs.getTimestamp(9)), utc(rs.getTimestamp(10)), utc(rs.getTimestamp(11)),
                         utc(rs.getTimestamp(12)), rs.getBoolean(13), rs.getString(14),
-                        utc(rs.getTimestamp(15)), false), args);
+                        utc(rs.getTimestamp(15)), (Long) rs.getObject(16), rs.getString(17), false), args);
         long count = total == null ? 0 : total;
         return new ShipmentPage(items, page, size, count, (int) Math.min(Integer.MAX_VALUE, (count + size - 1) / size));
     }
@@ -182,13 +184,15 @@ public class ShipmentLifecycleService {
         return jdbc.query("""
                 SELECT s.id,s.order_id,o.order_number,s.warehouse_id,w.code,s.carrier,s.tracking_number,
                        s.status,s.shipped_at,s.delivered_at,s.scheduled_from,s.scheduled_to,
-                       s.installation_required,s.installation_status,s.installation_scheduled_at FROM shipments s
-                JOIN orders o ON o.id=s.order_id JOIN warehouses w ON w.id=s.warehouse_id WHERE s.id=?
+                       s.installation_required,s.installation_status,s.installation_scheduled_at,
+                       s.installation_staff_id,installer.full_name FROM shipments s
+                JOIN orders o ON o.id=s.order_id JOIN warehouses w ON w.id=s.warehouse_id
+                LEFT JOIN users installer ON installer.id=s.installation_staff_id WHERE s.id=?
                 """, (rs, row) -> new ShipmentView(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getLong(4),
                 rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8),
                 utc(rs.getTimestamp(9)), utc(rs.getTimestamp(10)), utc(rs.getTimestamp(11)),
                 utc(rs.getTimestamp(12)), rs.getBoolean(13), rs.getString(14),
-                utc(rs.getTimestamp(15)), replayed), id)
+                utc(rs.getTimestamp(15)), (Long) rs.getObject(16), rs.getString(17), replayed), id)
                 .stream().findFirst().orElseThrow(() -> CommerceException.notFound("Không tìm thấy vận đơn."));
     }
 

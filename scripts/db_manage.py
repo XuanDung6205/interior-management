@@ -67,7 +67,7 @@ def main():
         columns=sql("SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE FROM information_schema.COLUMNS "
                     f"WHERE TABLE_SCHEMA='{args.database}' AND TABLE_NAME IN ('vector_store','commerce_vector_reindex_outbox','products');")
         verify_runtime_columns(columns)
-        print(f"Verified {args.database}: exact {len(LATEST_TABLES)} InnoDB tables, VECTOR(768), V014 vector, V015 catalog, V016 password-reset, V017 cleanup and V018-V019 authentication schema "+MIGRATION_RANGE+".")
+        print(f"Verified {args.database}: exact {len(LATEST_TABLES)} InnoDB tables, VECTOR(768), authentication and TV4 aftercare schema "+MIGRATION_RANGE+".")
         return
     if len(os.environ.get("DEMO_PASSWORD",""))<10:
         parser.error("Supply DEMO_PASSWORD with at least 10 characters; it is not printed.")

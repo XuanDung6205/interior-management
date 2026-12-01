@@ -8,8 +8,8 @@ and Node 24, matching `frontend/package.json`.
 The job performs these checks in order:
 
 1. Run the Python operational helper tests, including recovery/release guards.
-2. Create `furniture_shop_test_tv3_policy_ci` with the shared ordered V001-V015
-   registry, repeat the additive migration pass, and require the exact 50
+2. Create `furniture_shop_test_tv3_policy_ci` with the shared ordered V001-V020
+   registry, repeat the additive migration pass, and require the exact 55
    InnoDB table names. Run the complete Maven test suite against it.
 3. Run `scripts/ci_verify_tests.py`. Every Java class gated by
    `COMMERCE_TEST_DB_URL` or `LEGACY_TEST_DB_URL` must appear in Surefire results and
@@ -22,7 +22,7 @@ The job performs these checks in order:
    the portable demo through `scripts/release.py build`.
 5. Create and seed a separate demo database, back it up, and restore it into the
    new `furniture_shop_test_restore_ci` database. Recovery verifies the schemas,
-   row counts and row digests of all 50 tables, including native vector storage
+   row counts and row digests of all 55 tables, including native vector storage
    and password-reset tokens.
 6. Start the verified JAR on port 8080 against the recovered database. Check
    runtime isolation, `/cart`, a direct `/orders/123` request, the bundled
@@ -72,7 +72,7 @@ service at job completion.
 
 To reproduce the key gates on a local disposable database, set `DB_PASSWORD`,
 `DB_USERNAME` and `COMMERCE_TEST_DB_URL` in the process environment. The URL must point
-to `furniture_shop_test_tv3_policy_*` with the registered V001-V015 schema already applied. A complete
+to `furniture_shop_test_tv3_policy_*` with the registered V001-V020 schema already applied. A complete
 Maven run also needs `LEGACY_TEST_DB_URL` and `DB_URL` pointing to a separate
 initially empty `furniture_shop_test_legacy_*` database, a temporary Base64
 `JWT_SECRET` encoding at least 32 bytes, and

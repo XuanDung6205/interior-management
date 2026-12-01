@@ -19,11 +19,13 @@ public class AftercareService {
     private final Clock clock;
     private final OrderCompletionPolicy completion;
     private final OrderLifecycleService lifecycle;
+    private final AftercareWorkflowService workflows;
 
     public AftercareService(OrderStore store,OrderAdminAccess access,CheckoutQuoteService actors,
-            OrderAuditPort audit,Clock clock,OrderCompletionPolicy completion,OrderLifecycleService lifecycle){
+            OrderAuditPort audit,Clock clock,OrderCompletionPolicy completion,OrderLifecycleService lifecycle,
+            AftercareWorkflowService workflows){
         this.store=store;this.access=access;this.actors=actors;this.audit=audit;this.clock=clock;
-        this.completion=completion;this.lifecycle=lifecycle;
+        this.completion=completion;this.lifecycle=lifecycle;this.workflows=workflows;
     }
 
     @Transactional(readOnly=true)
@@ -38,17 +40,19 @@ public class AftercareService {
         // Check ownership before acquiring staff-style referenced-user/root locks or revealing replay data.
         store.owned(id,actor,false);
         String reason=required(body==null?null:body.reason(),"reason");
+        String resolution=body==null||body.resolution()==null?"REFUND":body.resolution();
+        if(!Set.of("REFUND","EXCHANGE","REPAIR").contains(resolution))throw invalid("resolution","Chọn hoàn tiền, đổi hàng hoặc sửa chữa.");
         var intent=requestedItems(body==null?null:body.items());
         if(key==null||!key.matches("[A-Za-z0-9_-]{8,64}"))throw invalid("idempotencyKey","Idempotency-Key cần 8–64 ký tự chữ, số, _ hoặc -.");
         var order=access.lock(id,actor);store.owned(id,actor,false);
         String number="RT-"+actors.hash(List.of(actor,key)).substring(0,32);
-        var prior=store.rows("SELECT id,order_id AS orderId,reason FROM return_requests WHERE return_number=?",number);
+        var prior=store.rows("SELECT id,order_id AS orderId,reason,resolution FROM return_requests WHERE return_number=?",number);
         if(!prior.isEmpty()){
             var row=prior.get(0);long previous=number(row,"id");
             var previousItems=store.rows("SELECT order_item_id AS orderItemId,quantity FROM return_items WHERE return_request_id=? ORDER BY order_item_id",previous);
             var previousIntent=previousItems.stream().map(line->List.of(number(line,"orderItemId"),(long)integer(line,"quantity"))).toList();
             var currentIntent=intent.stream().map(line->List.of(line.orderItemId(),line.quantity().longValue())).toList();
-            if(number(row,"orderId")!=id||!reason.equals(row.get("reason"))||!previousIntent.equals(currentIntent))throw conflict("IDEMPOTENCY_CONFLICT");
+            if(number(row,"orderId")!=id||!reason.equals(row.get("reason"))||!resolution.equals(row.get("resolution"))||!previousIntent.equals(currentIntent))throw conflict("IDEMPOTENCY_CONFLICT");
             return selected(id,previous,false);
         }
         if(!Set.of("PROCESSING","COMPLETED").contains(order.get("status")))throw conflict("RETURN_NOT_READY");
@@ -59,9 +63,9 @@ public class AftercareService {
             if(line.quantity()>integer(original,"returnableQuantity"))throw conflict("RETURN_QUANTITY_EXCEEDED");
         }
         var now=now();
-        long returned=store.insert("INSERT INTO return_requests(return_number,order_id,requested_by,status,reason,resolution,requested_at,updated_at) VALUES(?,?,?,'REQUESTED',?,'REFUND',?,?)",number,id,actor,reason,now,now);
+        long returned=store.insert("INSERT INTO return_requests(return_number,order_id,requested_by,status,reason,resolution,requested_at,updated_at) VALUES(?,?,?,'REQUESTED',?,?,?,?)",number,id,actor,reason,resolution,now,now);
         for(var line:intent)store.jdbc().update("INSERT INTO return_items(return_request_id,order_id,order_item_id,quantity,reason) VALUES(?,?,?,?,?)",returned,id,line.orderItemId(),line.quantity(),reason);
-        audit.append(actor,id,"RETURN_REQUESTED",Map.of(),Map.of("returnId",returned,"returnNumber",number,"status","REQUESTED"));
+        audit.append(actor,id,"RETURN_REQUESTED",Map.of(),Map.of("returnId",returned,"returnNumber",number,"status","REQUESTED","resolution",resolution));
         return selected(id,returned,false);
     }
 
@@ -88,6 +92,7 @@ public class AftercareService {
         String fingerprint=actors.hash(List.of(body.warehouseId(),intent.stream().map(line->List.of(line.returnItemId(),line.receivedQuantity(),line.restockQuantity(),line.conditionNote())).toList()));
         long orderId=returnOrder(id);var order=access.lock(orderId,actor);var returned=lockedReturn(id,orderId);
         var lines=store.rows("SELECT ri.id,ri.order_item_id AS orderItemId,ri.quantity,oi.variant_id AS variantId FROM return_items ri JOIN order_items oi ON oi.id=ri.order_item_id AND oi.order_id=ri.order_id WHERE ri.return_request_id=? ORDER BY ri.id FOR UPDATE",id);
+        String resolution=store.jdbc().queryForObject("SELECT resolution FROM return_requests WHERE id=?",String.class,id);
         String previous=proof(orderId,"RETURN_RECEIVED","returnId",id);
         if(previous!=null){if(!fingerprint.equals(previous))throw conflict("RETURN_RECEIPT_CONFLICT");return summary(orderId,true);}
         if(!"APPROVED".equals(returned.get("status"))||returned.get("approvedBy")==null||!Set.of("PROCESSING","COMPLETED").contains(order.get("status")))throw conflict("RETURN_STATE_CHANGED");
@@ -98,6 +103,7 @@ public class AftercareService {
         for(var line:lines){
             var receipt=received.get(number(line,"id"));
             if(receipt==null||receipt.receivedQuantity()>integer(line,"quantity"))throw invalid("items","Số lượng nhận không được vượt yêu cầu trả.");
+            if("REPAIR".equals(resolution)&&receipt.restockQuantity()>0)throw invalid("items","Hàng đang sửa chữa không được nhập tồn bán.");
             var original=originals.get(number(line,"orderItemId"));
             if(original==null||integer(original,"claimedQuantity")>Math.min(integer(original,"quantity"),integer(original,"deliveredQuantity")))throw conflict("RETURN_QUANTITY_EXCEEDED");
             if(receipt.restockQuantity()>0){
@@ -121,6 +127,7 @@ public class AftercareService {
             long lineId=number(line,"id");var receipt=received.get(lineId);
             store.jdbc().update("UPDATE return_items SET received_quantity=?,restocked_quantity=?,condition_note=? WHERE id=?",receipt.receivedQuantity(),receipt.restockQuantity(),receipt.conditionNote(),lineId);
             if(receipt.restockQuantity()>0)store.jdbc().update("INSERT INTO inventory_movements(warehouse_id,variant_id,order_item_id,movement_type,quantity_delta,reference_code,idempotency_key,reason,performed_by,created_at) VALUES(?,?,?,'RETURN',?,?,?,?,?,?)",body.warehouseId(),number(line,"variantId"),number(line,"orderItemId"),receipt.restockQuantity(),returned.get("returnNumber"),"return-item:"+lineId,"Nhận lại hàng trả "+returned.get("returnNumber"),actor,now);
+            if(!"REFUND".equals(resolution)&&receipt.receivedQuantity()>0)store.jdbc().update("INSERT INTO return_service_tickets(return_item_id,resolution,quantity,variant_id,status,updated_at) VALUES(?,?,?,?,'PENDING',?)",lineId,resolution,receipt.receivedQuantity(),number(line,"variantId"),now);
         }
         store.jdbc().update("UPDATE return_requests SET status='RECEIVED',resolved_at=?,updated_at=? WHERE id=?",now,now,id);
         audit.append(actor,orderId,"RETURN_RECEIVED",Map.of("returnId",id,"status","APPROVED"),Map.of("returnId",id,"status","RECEIVED","fingerprint",fingerprint,"warehouseId",body.warehouseId()));
@@ -144,7 +151,7 @@ public class AftercareService {
         if(previous!=null){if(!fingerprint.equals(previous))throw conflict("INSTALLATION_ALREADY_COMPLETED");return summary(orderId,true);}
         if("COMPLETED".equals(shipment.get("installationStatus")))throw conflict("INSTALLATION_ALREADY_COMPLETED");
         if(!installationReady(order,shipment))throw conflict("INSTALLATION_NOT_READY");
-        var now=now();store.jdbc().update("UPDATE shipments SET installation_status='COMPLETED',installation_completed_at=?,installation_staff_id=?,updated_at=? WHERE id=?",now,actor,now,id);
+        var now=now();store.jdbc().update("UPDATE shipments SET installation_status='COMPLETED',installation_completed_at=?,installation_staff_id=COALESCE(installation_staff_id,?),updated_at=? WHERE id=?",now,actor,now,id);
         audit.append(actor,orderId,"INSTALLATION_COMPLETED",Map.of("shipmentId",id,"installationStatus",shipment.get("installationStatus")),Map.of("shipmentId",id,"installationStatus","COMPLETED","reference",reference,"note",note,"fingerprint",fingerprint));
         if("PROCESSING".equals(order.get("status"))&&completion.evaluate(orderId).eligible())lifecycle.transition(orderId,"PROCESSING","COMPLETED","Đã giao hàng, thu tiền và hoàn tất lắp đặt theo yêu cầu.");
         return summary(orderId,true);
@@ -155,7 +162,7 @@ public class AftercareService {
     private Map<String,Object> summary(long id,boolean staff){
         var order=store.find(id,false);var result=new LinkedHashMap<String,Object>();
         result.put("orderId",id);result.put("orderNumber",order.get("orderNumber"));result.put("orderStatus",order.get("status"));result.put("items",items(id));
-        var shipments=store.rows("SELECT id,status,installation_required AS installationRequired,installation_status AS installationStatus,installation_completed_at AS installationCompletedAt,delivered_at AS deliveredAt FROM shipments WHERE order_id=? ORDER BY id",id);
+        var shipments=store.rows("SELECT s.id,s.status,s.installation_required AS installationRequired,s.installation_status AS installationStatus,s.installation_completed_at AS installationCompletedAt,s.installation_staff_id AS installerUserId,u.full_name AS installerName,s.delivered_at AS deliveredAt FROM shipments s LEFT JOIN users u ON u.id=s.installation_staff_id WHERE s.order_id=? ORDER BY s.id",id);
         for(var shipment:shipments){shipment.put("canCompleteInstallation",staff&&installationReady(order,shipment));shipment.remove("deliveredAt");}
         result.put("shipments",shipments);
         var returns=store.rows("SELECT id,return_number AS returnNumber,status,resolution,reason,requested_at AS requestedAt,approved_by AS approvedBy,staff_note AS staffNote FROM return_requests WHERE order_id=? ORDER BY id DESC",id);
@@ -166,12 +173,15 @@ public class AftercareService {
             if(!staff){returned.remove("approvedBy");returned.remove("staffNote");lines.forEach(line->line.remove("conditionNote"));}
             returned.put("items",lines);
         }
-        result.put("returns",returns);return result;
+        result.put("returns",returns);
+        result.put("warranties",workflows.warranties(id,staff));
+        result.put("serviceTickets",workflows.tickets(id,staff));
+        return result;
     }
 
     private List<Map<String,Object>> items(long id){
         var lines=store.rows("""
-            SELECT oi.id,oi.sku,oi.product_name AS productName,oi.quantity,
+            SELECT oi.id,oi.sku,oi.product_name AS productName,oi.quantity,oi.warranty_months AS warrantyMonths,
               (SELECT COALESCE(SUM(si.quantity),0) FROM shipment_items si JOIN shipments s ON s.id=si.shipment_id AND s.order_id=si.order_id
                 WHERE si.order_item_id=oi.id AND si.order_id=oi.order_id AND s.status='DELIVERED' AND s.delivered_at IS NOT NULL) AS deliveredQuantity,
               (SELECT COALESCE(SUM(ri.quantity),0) FROM return_items ri JOIN return_requests rr ON rr.id=ri.return_request_id AND rr.order_id=ri.order_id

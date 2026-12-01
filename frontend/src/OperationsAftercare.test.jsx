@@ -27,6 +27,7 @@ function mount(path, session = customer, handler = () => undefined) {
       else if (url === '/api/admin/operations/expiry/run') body = { scanned: 3, expired: 2, skipped: 1, failed: 0 };
       else if (url === '/api/admin/operations/notifications/run') body = { scanned: 2, delivered: 2, skipped: 0, failed: 0 };
       else if (url === '/api/admin/inventory/warehouses') body = [{ id: 11, name: 'Kho thật', active: true }];
+      else if (url === '/api/admin/inventory/shipments/installers') body = [{ id: 7, fullName: 'Nhân viên kho' }];
       else if (url === '/api/orders/42/returns' || url === '/api/admin/aftercare/orders/42') body = summary;
       else throw new Error(`Unexpected ${options.method} ${url}`);
     }
@@ -61,6 +62,26 @@ it('guards staff operations and only triggers bounded jobs explicitly', async ()
   expect(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).getAllByRole('link')).toHaveLength(18);
   expect(screen.getByRole('link', { name: 'Sản phẩm & catalog' })).toHaveAttribute('href', '/admin/catalog');
 });
+it('lets the owner submit a warranty for delivered goods with exact contact details', async () => {
+  const eligible = { ...summary, items: [{ ...summary.items[0], warrantyMonths: 24 }], warranties: [], serviceTickets: [] };
+  let sent;
+  const { user } = mount('/orders/42/returns', customer, (url, options) => {
+    if (url === '/api/orders/42/returns' && options.method !== 'POST') return eligible;
+    if (url === '/api/orders/42/warranties' && options.method === 'POST') {
+      sent = { body: JSON.parse(options.body), key: options.headers['Idempotency-Key'] };
+      return { ...eligible, warranties: [{ id: 3, caseNumber: 'WR3', orderItemId: 13, productName: 'Ghế sồi', sku: 'OAK', quantity: 1, issueDescription: 'Chân ghế lỏng', status: 'REQUESTED', requestedAt: '2026-11-20T00:00:00Z' }] };
+    }
+  });
+  await screen.findByRole('button', { name: 'Yêu cầu bảo hành' });
+  await user.selectOptions(screen.getByLabelText('Sản phẩm cần bảo hành'), '13');
+  await user.type(screen.getByLabelText('Mô tả lỗi'), 'Chân ghế lỏng');
+  await user.type(screen.getByLabelText('Người liên hệ'), 'Minh Anh');
+  await user.type(screen.getByLabelText('Điện thoại'), '0901234567');
+  await user.click(screen.getByRole('button', { name: 'Yêu cầu bảo hành' }));
+  await screen.findByText(/WR3/);
+  expect(sent.body).toEqual({ orderItemId: 13, quantity: 1, issueDescription: 'Chân ghế lỏng', contactName: 'Minh Anh', contactPhone: '0901234567', serviceAddress: '' });
+  expect(sent.key).toMatch(/^[a-f0-9-]{36}$/);
+});
 it('uses delivered returnable quantities and keeps exact actor-scoped request across an uncertain reload', async () => {
   let attempt;
   const handler = (url, options) => { if (url === '/api/orders/42/returns' && options.method === 'POST') { attempt = { body: JSON.parse(options.body), key: options.headers['Idempotency-Key'] }; return new Response('{', { status: 201 }); } };
@@ -72,7 +93,7 @@ it('uses delivered returnable quantities and keeps exact actor-scoped request ac
   await first.user.type(screen.getByLabelText('Lý do trả hàng'), 'Lỗi bề mặt');
   await first.user.click(screen.getByRole('button', { name: 'Gửi yêu cầu trả hàng' }));
   await screen.findByRole('button', { name: 'Thử lại đúng yêu cầu đã gửi' });
-  expect(attempt.body).toEqual({ reason: 'Lỗi bề mặt', items: [{ orderItemId: 13, quantity: 1 }] });
+  expect(attempt.body).toEqual({ reason: 'Lỗi bề mặt', resolution: 'REFUND', items: [{ orderItemId: 13, quantity: 1 }] });
   first.unmount();
   let replay;
   const second = mount('/orders/42/returns', customer, (url, options) => { if (url === '/api/orders/42/returns' && options.method === 'POST') { replay = { body: JSON.parse(options.body), key: options.headers['Idempotency-Key'] }; return summary; } });
@@ -92,6 +113,28 @@ it('receives only explicit actual return lines in a server-provided warehouse wi
   await user.click(screen.getByRole('button', { name: 'Ghi nhận nhận hàng RT9' }));
   await screen.findByText('Đã ghi nhận bằng chứng hậu mãi.');
   expect(body).toEqual({ warehouseId: 11, items: [{ returnItemId: 90, receivedQuantity: 1, restockQuantity: 1, conditionNote: '' }], acknowledged: true });
+});
+it('dispatches an internal replacement ticket from a selected warehouse with proof', async () => {
+  const ticket = { id: 53, returnItemId: 90, returnId: 9, returnNumber: 'RT9', resolution: 'EXCHANGE', quantity: 1,
+    productName: 'Ghế sồi', sku: 'OAK', status: 'PENDING' };
+  const aftercare = { ...summary, warranties: [], serviceTickets: [ticket] };
+  let sent;
+  const { user } = mount('/admin/orders/42/aftercare', staff, (url, options) => {
+    if (url === '/api/admin/aftercare/orders/42') return aftercare;
+    if (url === '/api/admin/aftercare/service-tickets/53/action' && options.method === 'POST') {
+      sent = JSON.parse(options.body);
+      return { ...aftercare, serviceTickets: [{ ...ticket, status: 'DISPATCHED', carrier: 'Nội bộ', trackingNumber: 'REPLACE-53' }] };
+    }
+  });
+  await screen.findByRole('button', { name: 'Xử lý phiếu 53' });
+  await user.selectOptions(screen.getByLabelText('Kho xuất hàng'), '11');
+  await user.type(screen.getByLabelText('Đơn vị giao'), 'Nội bộ');
+  await user.type(screen.getByLabelText('Mã vận chuyển'), 'REPLACE-53');
+  await user.type(screen.getByLabelText('Biên bản / kết quả'), 'Đã xuất hàng thay thế');
+  await user.click(screen.getByRole('checkbox', { name: /Tôi xác nhận đã xuất hàng thay thế/ }));
+  await user.click(screen.getByRole('button', { name: 'Xử lý phiếu 53' }));
+  await waitFor(() => expect(sent).toEqual({ action: 'DISPATCH', assigneeId: null, warehouseId: 11,
+    carrier: 'Nội bộ', trackingNumber: 'REPLACE-53', note: 'Đã xuất hàng thay thế', acknowledged: true }));
 });
 it.each(['/admin/operations', '/admin/orders/42/aftercare'])('blocks customer access to %s without exposing protected data', async path => {
   const { calls } = mount(path);

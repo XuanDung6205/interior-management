@@ -201,7 +201,7 @@ def main():
     result = subprocess.run(client, input=sql_rows(), text=True, encoding="utf-8", capture_output=True,
                             env=dict(os.environ, MYSQL_PWD=password))
     if result.returncode:
-        raise RuntimeError("MariaDB seed failed; check connection and V001-V015 schema.")
+        raise RuntimeError("MariaDB seed failed; check connection and V001-V020 schema.")
     print(f"Seeded 90 demo products and 270 SKUs into {database}, with categories, details, illustrations and initial MAIN stock.")
 
 

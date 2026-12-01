@@ -20,6 +20,9 @@ public class ShipmentLifecycleController {
         this.schedules = schedules;
     }
 
+    @GetMapping("/installers")
+    public java.util.List<java.util.Map<String, Object>> installers() { return schedules.installers(); }
+
     @GetMapping
     public ShipmentLifecycleService.ShipmentPage list(@RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,

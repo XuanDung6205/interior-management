@@ -1,10 +1,10 @@
 # SQL Demo đồng bộ dữ liệu — Nếp Nhà
 
-> **Khuyên dùng:** Thay vì import SQL thủ công bằng HeidiSQL, cả nhóm chỉ cần chạy `.\scripts\dev.ps1` (Windows) hoặc `./scripts/dev.sh` (macOS/Linux) hoặc `docker compose up -d`. Hệ thống sẽ tự động chạy `V001`–`V016` và nạp đầy đủ dữ liệu mẫu giống hệt nhau trên mọi máy.
+> **Khuyên dùng:** Thay vì import SQL thủ công bằng HeidiSQL, cả nhóm chỉ cần chạy `.\scripts\dev.ps1` (Windows) hoặc `./scripts/dev.sh` (macOS/Linux) hoặc `docker compose up -d`. Hệ thống sẽ tự động chạy `V001`–`V020` và nạp đầy đủ dữ liệu mẫu giống hệt nhau trên mọi máy.
 
 Thư mục này cung cấp **1 file SQL duy nhất** [furniture_shop_demo.sql](furniture_shop_demo.sql) dùng cho trường hợp cần import nhanh vào một database MariaDB 12.2 trống (hoặc nộp kèm báo cáo):
 
-- Tạo database `furniture_shop_dev` và đầy đủ **50 bảng** từ `V001`–`V016`.
+- Tạo database `furniture_shop_dev` và đầy đủ **55 bảng** từ `V001`–`V020`.
 - Nạp sẵn **90 sản phẩm / 270 SKU**, 20 danh mục cha/con, 4 không gian phòng, 7 chất liệu, 3 bộ sưu tập, ảnh/thông số, tồn ban đầu tại kho `MAIN`, banner trang chủ và 8 mã giảm giá (5 mã dùng được, 3 mã minh họa hết hạn / chưa tới ngày / đang tắt).
 - Không chứa tài khoản cá nhân hay mật khẩu (tài khoản demo `admin` / `staff` / `customer` được tạo tự động từ `DEMO_PASSWORD` trong `.env` khi chạy `docker compose run --rm db-init seed`).
 
@@ -16,7 +16,7 @@ Thư mục này cung cấp **1 file SQL duy nhất** [furniture_shop_demo.sql](f
 
 ## Tái tạo & kiểm chứng file SQL
 
-File SQL được sinh tự động từ `V001`–`V015` và `scripts/seed_demo_catalog.py` + `scripts/seed_demo_data.py`:
+File SQL được sinh tự động từ `V001`–`V020` và `scripts/seed_demo_catalog.py` + `scripts/seed_demo_data.py`:
 
 ```bash
 python scripts/build_demo_sql.py

@@ -8,10 +8,11 @@ import java.util.Map;
 @RestController
 public class AftercareController {
     private final AftercareService service;
-    public AftercareController(AftercareService service){this.service=service;}
+    private final AftercareWorkflowService workflows;
+    public AftercareController(AftercareService service,AftercareWorkflowService workflows){this.service=service;this.workflows=workflows;}
 
     public record RequestedItem(Long orderItemId,Integer quantity){}
-    public record ReturnRequest(String reason,List<RequestedItem> items){}
+    public record ReturnRequest(String reason,List<RequestedItem> items,String resolution){}
     public record Decision(String decision,String reason){}
     public record ReceivedItem(Long returnItemId,Integer receivedQuantity,Integer restockQuantity,String conditionNote){}
     public record Receipt(Long warehouseId,List<ReceivedItem> items,Boolean acknowledged){}
@@ -35,4 +36,20 @@ public class AftercareController {
 
     @PostMapping("/api/admin/aftercare/shipments/{id}/installation")
     public Map<String,Object> install(@PathVariable long id,@RequestBody Installation body){return service.install(id,body);}
+
+    @PostMapping("/api/orders/{id}/warranties") @ResponseStatus(HttpStatus.CREATED)
+    public Map<String,Object> warranty(@PathVariable long id,@RequestBody AftercareWorkflowService.WarrantyRequest body,
+            @RequestHeader(value="Idempotency-Key",required=false) String key){
+        workflows.requestWarranty(id,body,key);return service.customer(id);
+    }
+
+    @PostMapping("/api/admin/aftercare/warranties/{id}/action")
+    public Map<String,Object> warrantyAction(@PathVariable long id,@RequestBody AftercareWorkflowService.WarrantyAction body){
+        return service.staff(workflows.updateWarranty(id,body));
+    }
+
+    @PostMapping("/api/admin/aftercare/service-tickets/{id}/action")
+    public Map<String,Object> ticketAction(@PathVariable long id,@RequestBody AftercareWorkflowService.TicketAction body){
+        return service.staff(workflows.updateTicket(id,body));
+    }
 }

@@ -28,7 +28,7 @@ V001–V007 giữ nguyên. Áp dụng tuần tự:
 4. `V009__commerce_read_indexes.sql`: ba index đọc `orders(placed_at,id)`, `payments(created_at,id)`, `payments(status,created_at,id)` có bằng chứng EXPLAIN, không thêm bảng; V009 giữ **47 bảng**. Không sửa lại V008 đã áp dụng. HTTP p95 sau trial tăng 40,150 → 43,508 ms; đây không phải bằng chứng tăng tốc HTTP.
 
 5. V010 thêm snapshot người nhận/mã thanh toán SePay; V011 thêm metadata đối soát, lease/retry và ghi chú duyệt sự kiện; V012 thêm ý định/thực thi hoàn SePay. Chỉ cộng cột/index, không lưu API token/HMAC và không thêm bảng. Các lần SePay cũ có `expires_at=NULL` không bị backfill.
-6. V013 thêm `vector_store` với native `VECTOR(768)`/cosine và `commerce_vector_reindex_outbox`; V014 thêm metadata catalog cùng lease/retry; V015 thêm bảng token đặt lại mật khẩu, chỉ lưu hash token. Runtime hiện dùng **V001–V015, đúng50bảng**. Thứ tự và tên bảng nằm trong registry chung `scripts/schema_registry.py`; V001/V013 giữ nguyên.
+6. V013 thêm `vector_store` với native `VECTOR(768)`/cosine và `commerce_vector_reindex_outbox`; V014 thêm metadata catalog cùng lease/retry. Runtime hiện dùng **V001–V020, đúng 55 bảng**; V020 tạo lại `warranty_requests` cùng phiếu đổi/sửa và báo cáo đối chiếu kho. Thứ tự và tên bảng nằm trong registry chung `scripts/schema_registry.py`.
 
 DB mới cho demo riêng:
 
