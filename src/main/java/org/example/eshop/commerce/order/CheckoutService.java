@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.*;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
+import org.springframework.context.ApplicationEventPublisher;
 
 @Service
 public class CheckoutService {
@@ -20,10 +21,11 @@ public class CheckoutService {
     private final Clock clock;
     private final long confirmationTtl;
     private final org.example.eshop.commerce.payment.SePayPayments sepay;
+    private final ApplicationEventPublisher events;
     private org.example.eshop.commerce.payment.SePayGatewayPayments card;
     @org.springframework.beans.factory.annotation.Autowired void cardPayments(org.example.eshop.commerce.payment.SePayGatewayPayments payments){card=payments;}
     @Autowired(required = false) private CommerceTrackingService tracking;
-    public CheckoutService(OrderRepository orderRows,CheckoutQuoteService quotes,OrderQueryService orders,InventoryPort inventory,Clock clock,org.example.eshop.commerce.payment.SePayPayments sepay,@Value("${commerce.order.confirmation-ttl-seconds:86400}")long confirmationTtl){this.sepay=sepay;this.orderRows=orderRows;this.quotes=quotes;this.orders=orders;this.inventory=inventory;this.clock=clock;if(confirmationTtl<60||confirmationTtl>604800)throw new IllegalArgumentException("COD confirmation TTL must be60..604800seconds");this.confirmationTtl=confirmationTtl;}
+    public CheckoutService(OrderRepository orderRows,CheckoutQuoteService quotes,OrderQueryService orders,InventoryPort inventory,Clock clock,org.example.eshop.commerce.payment.SePayPayments sepay,ApplicationEventPublisher events,@Value("${commerce.order.confirmation-ttl-seconds:86400}")long confirmationTtl){this.sepay=sepay;this.events=events;this.orderRows=orderRows;this.quotes=quotes;this.orders=orders;this.inventory=inventory;this.clock=clock;if(confirmationTtl<60||confirmationTtl>604800)throw new IllegalArgumentException("COD confirmation TTL must be60..604800seconds");this.confirmationTtl=confirmationTtl;}
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Map<String,Object> place(CheckoutRequest request,String key){
         long user=quotes.actorId();quotes.validate(request);
@@ -63,6 +65,9 @@ public class CheckoutService {
         if (tracking != null) {
             tracking.recordServerEvent("ORDER_PLACED", "order-" + id, user, null, null, id, null);
         }
-        return orders.detailFor(id,user);
+        var detail = orders.detailFor(id,user);
+        orderRows.findOrderEmailRecipient(user).filter(recipient -> recipient.email() != null && !recipient.email().isBlank())
+                .ifPresent(recipient -> events.publishEvent(new OrderPlacedEmailEvent(recipient.email(), recipient.fullName(), detail)));
+        return detail;
     }
 }

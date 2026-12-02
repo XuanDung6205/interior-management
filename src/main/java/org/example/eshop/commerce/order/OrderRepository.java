@@ -24,6 +24,7 @@ public class OrderRepository {
     /** userId is null when the order no longer has an owner account. */
     public record OwnerRow(Long userId) {}
     public record PlacedOrder(long id, String requestFingerprint) {}
+    public record OrderEmailRecipient(String email, String fullName) {}
 
     private static final String SUMMARY_COLUMNS = """
             SELECT o.id,o.order_number AS orderNumber,o.status,o.currency,o.grand_total AS grandTotal,o.placed_at AS placedAt,
@@ -124,6 +125,11 @@ public class OrderRepository {
         return store.jdbc().query("SELECT id,request_fingerprint FROM orders WHERE user_id=? AND idempotency_key=?",
                 (rs, n) -> new PlacedOrder(rs.getLong(1), java.util.Objects.toString(rs.getString(2), "")), userId, scopedKey)
                 .stream().findFirst();
+    }
+
+    public Optional<OrderEmailRecipient> findOrderEmailRecipient(long userId) {
+        return store.jdbc().query("SELECT email,COALESCE(full_name,username) FROM users WHERE id=?",
+                (rs, n) -> new OrderEmailRecipient(rs.getString(1), rs.getString(2)), userId).stream().findFirst();
     }
 
     /** Locks the user's ACTIVE cart; false when it is not theirs or no longer active. */
