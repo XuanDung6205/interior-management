@@ -90,7 +90,7 @@ export default function App() {
       return;
     }
     try { window.sessionStorage.removeItem('commerceGoogleReturnTo'); } catch { /* Storage can be unavailable in private browsing. */ }
-    api.mergeCart().catch(setError).finally(() => navigate('/sale', { replace: true }));
+    api.mergeCart().catch(setError).finally(() => navigate(session.user?.roles?.includes('ADMIN') ? '/admin' : '/sale', { replace: true }));
   }, [api, location.search, navigate, session]);
   useEffect(() => {
     if (location.hash && session) document.getElementById(location.hash.slice(1))?.scrollIntoView?.();

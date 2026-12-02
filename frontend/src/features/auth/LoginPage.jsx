@@ -43,7 +43,7 @@ export default function LoginPage() {
       setSession(authenticated);
       const roles = authenticated.user?.roles || [];
       const hasStaffAccess = roles.includes('ADMIN') || roles.includes('STAFF');
-      const destination = returnTo.startsWith('/admin')
+      const destination = roles.includes('ADMIN') ? '/admin' : returnTo.startsWith('/admin')
         ? !hasStaffAccess ? '/sale' : returnTo === '/admin/users' && !roles.includes('ADMIN') ? '/admin' : returnTo
         : returnTo;
       setMergeDestination(destination);
@@ -73,7 +73,7 @@ export default function LoginPage() {
       (async () => {
         let mergeFailure;
         try { await api.mergeCart(); } catch (value) { mergeFailure = value?.message || 'Không thể gộp giỏ hàng lúc này.'; }
-        navigate('/sale', { replace: true, state: mergeFailure ? { loginMergeError: mergeFailure } : null });
+        navigate(session.user?.roles?.includes('ADMIN') ? '/admin' : '/sale', { replace: true, state: mergeFailure ? { loginMergeError: mergeFailure } : null });
       })();
       return;
     }
