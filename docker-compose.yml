@@ -67,6 +67,11 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://127.0.0.1:8080/login/oauth2/code/google}
       PAYMENT_BANK_MODE: ${PAYMENT_BANK_MODE:-DEMO}
+      # Thanh toán online qua cổng SePay Sandbox: mặc định tắt, chỉ bật khi .env có đủ 3 dòng.
+      SEPAY_PG_ENABLED: ${SEPAY_PG_ENABLED:-false}
+      SEPAY_PG_MERCHANT_ID: ${SEPAY_PG_MERCHANT_ID:-}
+      SEPAY_PG_SECRET_KEY: ${SEPAY_PG_SECRET_KEY:-}
+      ONLINE_PAYMENT_TTL_SECONDS: ${ONLINE_PAYMENT_TTL_SECONDS:-1800}
       APP_UPLOADS_DIR: /app/uploads
     volumes:
       - uploads_data:/app/uploads

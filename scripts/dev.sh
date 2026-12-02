@@ -48,7 +48,7 @@ docker compose up -d mariadb redis
 
 INIT_ACTION="init"
 [[ "$SKIP_SEED" == "true" ]] && INIT_ACTION="migrate"
-echo "[2/4] Tự động chạy migration (V001-V017) và nạp dữ liệu đồng bộ ($INIT_ACTION)..."
+echo "[2/4] Tự động chạy migration (V001-V020) và nạp dữ liệu đồng bộ ($INIT_ACTION)..."
 docker compose run --rm db-init "$INIT_ACTION"
 
 if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
