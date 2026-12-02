@@ -50,7 +50,6 @@ jobs:
       SEPAY_ACCOUNT_NUMBER: '0000000001'
       SEPAY_ACCOUNT_HOLDER: SANDBOX CI TEST
       GEMINI_EMBEDDING_LIVE_TEST: 'false'
-      GEMINI_API_KEY: offline-test-placeholder
       E2E_BASE_URL: http://127.0.0.1:8080
       E2E_CHANNEL: chromium
     defaults:

@@ -9,7 +9,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GeminiEmbeddingConfigurationTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(GeminiEmbeddingConfiguration.class);
+            .withUserConfiguration(GeminiEmbeddingConfiguration.class)
+            .withPropertyValues("GEMINI_API_KEY=");
 
     @Test
     void doesNotCreateProviderModelWhenDisabledOrMissingKey() {

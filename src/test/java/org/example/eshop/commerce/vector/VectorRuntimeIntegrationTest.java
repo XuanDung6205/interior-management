@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
 /** Real MariaDB native VECTOR and a deterministic Spring AI model fixture; no live Google AI calls. */
-@SpringBootTest(classes=CommerceApplication.class, properties={"commerce.jobs.enabled=false", "spring.ai.google.genai.embedding.api-key=fixture-key"})
+@SpringBootTest(classes=CommerceApplication.class, properties={"commerce.jobs.enabled=false", "spring.ai.google.genai.embedding.api-key=fixture-key", "GEMINI_API_KEY="})
 @Import(VectorRuntimeIntegrationTest.FixtureConfiguration.class)
 @ActiveProfiles("commerce")
 @EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL", matches=".*furniture_shop_test_.*")
