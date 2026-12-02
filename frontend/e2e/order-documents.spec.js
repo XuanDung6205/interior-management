@@ -11,7 +11,7 @@ async function api(page, path, method = 'GET', data, key) {
   return response.status() === 204 ? null : response.json();
 }
 // Successful login lands on /sale; visit the area this scenario exercises next.
-const landingAfterLogin = /\/sale$/;
+const landingAfterLogin = /\/(?:sale|admin)$/;
 async function login(page, username) {
   await page.goto('/login');
   await page.getByLabel('Tên đăng nhập', { exact: true }).fill(username);

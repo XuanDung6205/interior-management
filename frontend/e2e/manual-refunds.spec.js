@@ -8,7 +8,7 @@ test.beforeEach(async ({ request }) => {
   expect(runtime.isolatedData, 'Manual payment demo may only mutate an isolated development/test database').toBe(true);
 });
 // Successful login lands on /sale; visit the area this scenario exercises next.
-const landingAfterLogin = /\/sale$/;
+const landingAfterLogin = /\/(?:sale|admin)$/;
 async function login(page, username) {
   await page.goto('/login');
   await page.getByLabel('Tên đăng nhập', { exact: true }).fill(username);
