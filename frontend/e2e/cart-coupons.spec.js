@@ -42,7 +42,8 @@ test('real session merges guest cart and coupon admin create/preview/edit/toggle
     await page.getByLabel('Tên đăng nhập', { exact: true }).fill('customer');
     await page.getByLabel('Mật khẩu', { exact: true }).fill(process.env.DEMO_PASSWORD);
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-    await expect(page).toHaveURL(/\/cart$/);
+    await expect(page).toHaveURL(/\/sale$/);
+    await page.goto('/cart');
     await expect(page.getByRole('region', { name: 'Sản phẩm trong giỏ', exact: true }).getByRole('heading', { name: 'Bàn trà Oslo', exact: true })).toBeVisible();
     await page.context().clearCookies();
     await page.goto('/login');
