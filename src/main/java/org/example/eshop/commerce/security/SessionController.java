@@ -20,6 +20,9 @@ public class SessionController {
         this.googleLoginEnabled = googleLoginEnabled;
     }
     public static SessionView sessionView(Authentication authentication) {
+//        authentication != null → có đối tượng xác thực.
+//        isAuthenticated() → trạng thái xác thực là thành công.
+//        getPrincipal() instanceof CommercePrincipal → danh tính người dùng đúng kiểu principal mà project sử dụng.
         if (authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof CommercePrincipal principal) {
             return new SessionView(true,new UserView(principal.id(),principal.getUsername(),principal.fullName(),principal.roles().stream().sorted().toList()));
         }

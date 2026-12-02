@@ -30,6 +30,7 @@ public class CommerceSecurityConfiguration {
     private static void json(ObjectMapper mapper,HttpServletResponse response,int status,Object body) throws IOException {
         response.setStatus(status); response.setContentType("application/json"); mapper.writeValue(response.getOutputStream(),body);
     }
+        // lấy username
     @Bean UserDetailsService commerceUserDetailsService(UserDirectory users) {
         return username -> {
             var account=users.findByUsername(username).orElseThrow(() -> new UsernameNotFoundException("Invalid credentials"));
@@ -38,12 +39,19 @@ public class CommerceSecurityConfiguration {
         };
     }
     @Bean PasswordEncoder commercePasswordEncoder() {
-        var encoder=(DelegatingPasswordEncoder)PasswordEncoderFactories.createDelegatingPasswordEncoder();
+        var encoder=(DelegatingPasswordEncoder) PasswordEncoderFactories.createDelegatingPasswordEncoder();
         encoder.setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder());
         return encoder;
     }
-    @Bean SecurityFilterChain commerceSecurity(HttpSecurity http,UserDirectory users,UserDetailsService commerceUserDetailsService,PasswordEncoder commercePasswordEncoder,ObjectMapper mapper,ObjectProvider<GoogleLoginSuccessHandler> googleLoginHandlers,OAuth2AuthorizedClientRepository authorizedClients,@org.springframework.beans.factory.annotation.Value("${app.frontend-url:http://127.0.0.1:5173}") String frontendUrl) throws Exception {
-        var provider=new DaoAuthenticationProvider(commerceUserDetailsService);
+    @Bean SecurityFilterChain commerceSecurity(HttpSecurity http,
+            UserDirectory users,
+            UserDetailsService commerceUserDetailsService,
+            PasswordEncoder commercePasswordEncoder,
+            ObjectMapper mapper,
+            ObjectProvider<GoogleLoginSuccessHandler> googleLoginHandlers,
+            OAuth2AuthorizedClientRepository authorizedClients,
+            @org.springframework.beans.factory.annotation.Value("${app.frontend-url:http://127.0.0.1:5173}") String frontendUrl) throws Exception {
+        var provider=new DaoAuthenticationProvider(commerceUserDetailsService); // bắt lại reqquest username, password
         provider.setPasswordEncoder(commercePasswordEncoder);
         http.authenticationProvider(provider)
             .csrf(csrf -> csrf.ignoringRequestMatchers(request -> "POST".equals(request.getMethod()) && (request.getContextPath()+"/api/payments/sepay/webhook").equals(request.getRequestURI())).csrfTokenRepository(new HttpSessionCsrfTokenRepository()).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
@@ -57,6 +65,7 @@ public class CommerceSecurityConfiguration {
                 .authenticationEntryPoint((request,response,error) -> json(mapper,response,401,new ApiError("AUTHENTICATION_REQUIRED","Sign in to continue.")))
                 .accessDeniedHandler((request,response,error) -> json(mapper,response,403,new ApiError(error instanceof CsrfException ? "CSRF_INVALID" : "FORBIDDEN",error instanceof CsrfException ? "Refresh the security token and try again." : "You do not have permission to perform this action."))))
             .formLogin(login -> login.loginProcessingUrl("/api/session/login")
+                    //authentication là đối tượng mà spring security vừa xác thực xong
                 .successHandler((request,response,authentication) -> json(mapper,response,200,SessionController.sessionView(authentication)))
                 .failureHandler((request,response,error) -> json(mapper,response,401,new ApiError("INVALID_CREDENTIALS","Invalid username or password."))))
             .logout(logout -> logout.logoutUrl("/api/session/logout")

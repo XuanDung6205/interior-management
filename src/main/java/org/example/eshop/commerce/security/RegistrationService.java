@@ -30,7 +30,8 @@ public class RegistrationService {
 
     public record Request(String username, String email, String fullName, String phone,
                           String password, String confirmPassword) {
-        @Override public String toString() {
+        @Override
+        public String toString() {
             return "RegistrationRequest[username=" + username + ", email=" + email + ", password=redacted]";
         }
     }

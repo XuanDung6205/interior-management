@@ -71,6 +71,8 @@ public class DbCartService {
         CommerceActor actor=actors.currentActor();
         if(actor.userId()==null)throw CommerceException.forbidden("Bạn cần đăng nhập để gộp giỏ.");
         CartEntity guest=actor.guestHash()==null?null:carts.findByActiveGuestHash(actor.guestHash()).orElse(null);
+
+        // ko gộp nếu ko tìm thấy giỏ hàng của guest
         if(guest==null || !usable(guest))return view(active(actor).filter(this::usable).orElse(null));
         CartEntity userCart=active(actor).orElseGet(()->insertActive(actor));
         Map<Long,CartEntity> locked=new HashMap<>();

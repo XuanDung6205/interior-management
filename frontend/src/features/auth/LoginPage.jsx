@@ -41,7 +41,9 @@ export default function LoginPage() {
       const authenticated = await api.login(form.get('username').trim(), form.get('password'));
       const roles = authenticated.user?.roles || [];
       const hasStaffAccess = roles.includes('ADMIN') || roles.includes('STAFF');
-      const destination = returnTo.startsWith('/admin')
+      // chọn trang để chuyển user đến
+      const destination =
+          returnTo.startsWith('/admin')
         ? !hasStaffAccess ? '/cart' : returnTo === '/admin/users' && !roles.includes('ADMIN') ? '/admin' : returnTo
         : roles.includes('ADMIN') ? '/admin' : returnTo;
       setMergeDestination(destination);
