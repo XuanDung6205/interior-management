@@ -26,9 +26,27 @@ GATEWAY_ALLOWED = {'SEPAY_PG_MERCHANT_ID', 'SEPAY_PG_SECRET_KEY'}
 GATEWAY_PASSED = GATEWAY_ALLOWED | {'SEPAY_PG_ENABLED'}
 
 
-def private_environment(path):
+DATABASE_KEYS = {'DB_PASSWORD', 'DB_HOST', 'DB_PORT', 'DB_USERNAME'}
+
+
+def database_environment(path):
+    """Database connection values from .env for any the shell has not set; no other .env key is read here."""
+    path = Path(path)
+    if not path.is_file():
+        return {}
     values = {}
-    for line in Path(path).read_text(encoding='utf-8-sig').splitlines():
+    for line in path.read_text(encoding='utf-8-sig').splitlines():
+        key, separator, value = line.strip().partition('=')
+        if separator and key in DATABASE_KEYS and key not in os.environ and value:
+            values[key] = value
+    return values
+
+
+def private_environment(path, required=True):
+    values = {}
+    # The legacy QR/webhook file is optional for `run`: without it only online payment is configured.
+    lines = [] if not required and not Path(path).is_file() else Path(path).read_text(encoding='utf-8-sig').splitlines()
+    for line in lines:
         line = line.strip()
         if not line or line.startswith('#'):
             continue
@@ -105,6 +123,7 @@ def main():
     parser.add_argument('action', choices=['check', 'run', 'login', 'listen'])
     parser.add_argument('--config', type=Path, default=ROOT / '.env.sepay.local')
     parser.add_argument('--gateway-config', type=Path, default=ROOT / '.env.sepaypg.local')
+    parser.add_argument('--env-file', type=Path, default=ROOT / '.env', help='Source of DB_PASSWORD when the shell has none.')
     parser.add_argument('--database', default='furniture_shop_dev')
     parser.add_argument('--port', type=int, default=8086)
     parser.add_argument('--windows-trust', action='store_true', help='Use Windows trusted root certificates for this Java process (Windows only; TLS remains verified).')
@@ -112,11 +131,12 @@ def main():
     try:
         if not 1 <= args.port <= 65535:
             raise ValueError('Invalid local application port.')
-        env = private_environment(args.config)
+        env = private_environment(args.config, required=args.action != 'run')
         if args.action == 'check':
             api_check(env)
             return 0
         if args.action == 'run':
+            os.environ.update(database_environment(args.env_file))
             # prepare_run keeps the existing packaged-config, local DB and checksum guards.
             command, child = release.prepare_run(release.RELEASE_DIR / release.JAR_NAME,
                                                     args.database, args.port)
@@ -133,7 +153,7 @@ def main():
                     raise ValueError('--windows-trust is available only on Windows.')
                 command[1:1] = ['-Djavax.net.ssl.trustStoreType=Windows-ROOT', '-Djavax.net.ssl.trustStore=NONE']
             print('Starting local SePay Sandbox demo on port ' + str(args.port)
-                  + ('; online payment (card, QR, NAPAS QR) on' if gateway.get('SEPAY_PG_ENABLED') else '; online payment off'), flush=True)
+                  + ('; online payment (card, QR, NAPAS QR) on' if gateway.get('SEPAY_PG_ENABLED') else '; online payment off unless .env sets SEPAY_PG_*'), flush=True)
             return subprocess.call(command, env=child, cwd=ROOT)
         command = [sepay_cli()]
         if args.action == 'login':

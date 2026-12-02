@@ -4,7 +4,7 @@
 .DESCRIPTION
     1. Loads .env (creates it from .env.example if missing and prompts you to fill passwords).
     2. Starts MariaDB 12.2 and Redis 7 via Docker Compose.
-    3. Runs idempotent V001-V015 migrations and unified demo seed (90 products / 270 SKUs, banners, articles, coupons, demo accounts).
+    3. Runs idempotent V001-V020 migrations and unified demo seed (90 products / 270 SKUs, banners, articles, coupons, demo accounts).
     4. Installs frontend dependencies if needed and starts Vite (http://127.0.0.1:5173) + Spring Boot (http://127.0.0.1:8080).
 #>
 param(
@@ -53,7 +53,7 @@ Write-Host "[1/4] Khởi động MariaDB & Redis trong Docker..." -ForegroundCol
 docker compose up -d mariadb redis
 
 $initAction = if ($SkipSeed) { 'migrate' } else { 'init' }
-Write-Host "[2/4] Tự động chạy migration (V001-V017) và nạp dữ liệu đồng bộ ($initAction)..." -ForegroundColor Cyan
+Write-Host "[2/4] Tự động chạy migration (V001-V020) và nạp dữ liệu đồng bộ ($initAction)..." -ForegroundColor Cyan
 docker compose run --rm db-init $initAction
 
 $FrontendDir = Join-Path $Root 'frontend'
