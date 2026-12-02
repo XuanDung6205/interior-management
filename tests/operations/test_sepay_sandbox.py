@@ -67,14 +67,34 @@ class SePaySetupTest(unittest.TestCase):
             self.assertEqual('spsk_test_private0001',child['SEPAY_PG_SECRET_KEY'])
             self.assertNotIn('spsk_test_private0001',' '.join(args))
 
-    def test_gateway_run_works_without_legacy_webhook_config(self):
+    def test_run_does_not_need_the_legacy_qr_config_file(self):
         with tempfile.TemporaryDirectory() as directory:
-            pg=Path(directory)/'pg.env'
+            missing=Path(directory)/'absent.env';pg=Path(directory)/'pg.env'
             pg.write_text('SEPAY_PG_MERCHANT_ID=SP-TEST-ABC123\nSEPAY_PG_SECRET_KEY=spsk_test_private0001\n',encoding='utf-8')
-            missing_config=Path(directory)/'missing.env'
-            with patch.object(sys,'argv',['tool','run','--config',str(missing_config),'--gateway-config',str(pg)]),patch.object(setup.release,'prepare_run',return_value=(['java','-jar','app.jar'],{'PATH':'x'})),patch.object(setup.subprocess,'call',return_value=0) as call:
+            with patch.object(sys,'argv',['tool','run','--config',str(missing),'--gateway-config',str(pg),'--env-file',str(Path(directory)/'none')]),patch.object(setup.release,'prepare_run',return_value=(['java','-jar','app.jar'],{'PATH':'x'})),patch.object(setup.subprocess,'call',return_value=0) as call:
                 self.assertEqual(0,setup.main())
             self.assertEqual('true',call.call_args.kwargs['env']['SEPAY_PG_ENABLED'])
+            # The other actions still need the file, because they talk to the legacy QR/webhook account.
+            with patch.object(sys,'argv',['tool','check','--config',str(missing)]),patch('sys.stderr'):
+                self.assertEqual(1,setup.main())
+
+    def test_run_reads_the_database_password_from_env_file_without_exposing_it(self):
+        seen={}
+        def prepare(jar,database,port):
+            seen['password']=os.environ.get('DB_PASSWORD');return (['java','-jar','app.jar'],{'PATH':'x'})
+        with tempfile.TemporaryDirectory() as directory:
+            env_file=Path(directory)/'.env';env_file.write_text('# local\nDB_PASSWORD=env-file-private\nGOOGLE_CLIENT_SECRET=not-read-here\n',encoding='utf-8')
+            with patch.dict(os.environ,{},clear=True),patch.object(sys,'argv',['tool','run','--config',str(Path(directory)/'absent.env'),'--gateway-config',str(Path(directory)/'none'),'--env-file',str(env_file)]),patch.object(setup.release,'prepare_run',side_effect=prepare),patch.object(setup.subprocess,'call',return_value=0) as call:
+                self.assertEqual(0,setup.main())
+                self.assertNotIn('GOOGLE_CLIENT_SECRET',os.environ)
+            self.assertEqual('env-file-private',seen['password'])
+            self.assertNotIn('env-file-private',' '.join(call.call_args.args[0]))
+
+    def test_shell_database_password_wins_over_env_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env_file=Path(directory)/'.env';env_file.write_text('DB_PASSWORD=from-file\n',encoding='utf-8')
+            with patch.dict(os.environ,{'DB_PASSWORD':'from-shell'}):
+                self.assertEqual({},setup.database_environment(env_file))
 
 
 if __name__=='__main__':unittest.main()

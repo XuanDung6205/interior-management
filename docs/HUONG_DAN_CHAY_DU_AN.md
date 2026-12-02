@@ -65,7 +65,8 @@ COMMERCE_REDIS_CACHE_ENABLED=true
 
 ### Các khóa tùy chọn (không bắt buộc — để trống web vẫn chạy bình thường)
 - **AI Chat tư vấn nội thất:** điền `GEMINI_API_KEY=...`
-- **Gửi email đặt lại mật khẩu (Resend):** điền `RESEND_API_KEY=...`, `RESEND_FROM_EMAIL=onboarding@resend.dev`, `APP_BASE_URL=http://127.0.0.1:8086` khi chạy bằng `scripts/dev.ps1`.
+- **Gửi email đặt lại mật khẩu (Resend):** điền `RESEND_API_KEY=...`, `RESEND_FROM_EMAIL=onboarding@resend.dev`, `APP_BASE_URL=http://127.0.0.1:5173`
+- **Thanh toán online (thẻ / QR / NAPAS QR qua cổng SePay Sandbox):** xem [Mục 6c](#6c-bật-thanh-toán-online-sepay-sandbox-tùy-chọn). Không điền thì khách chỉ chọn được thanh toán khi nhận hàng (COD).
 
 ---
 
@@ -165,8 +166,43 @@ khách tự hủy; thêm 3 sản phẩm yêu thích. Mọi chứng từ đều l
 - Chạy lại an toàn: mỗi đơn có dấu `[DEMO:…]` trong ghi chú, đã có thì bỏ qua. Nếu script dừng giữa chừng, đơn đang làm dở
   được giữ nguyên và không được làm tiếp.
 - Đơn "chờ xác nhận" tự hết hạn sau 24 giờ như mọi đơn COD.
-- Chưa có đơn thanh toán online mẫu (cần khóa cổng SePay riêng).
+- Chưa có đơn thanh toán online mẫu (cần khóa cổng SePay riêng, xem Mục 6c).
 - Script chỉ gửi tới `localhost`/`127.0.0.1` và chỉ chạy với database demo hoặc test.
+
+## 6c. Bật thanh toán online SePay Sandbox (tùy chọn)
+
+Mặc định **tắt**: ai không làm mục này thì web vẫn chạy bình thường, khách chỉ thấy thanh toán khi nhận hàng. Khi bật,
+khách chọn **Thanh toán online** lúc đặt hàng và có 3 nút trên trang thanh toán: **Thẻ**, **Quét mã QR**, **QR NAPAS**
+(mỗi nút mở trang thanh toán thử nghiệm của SePay ở thẻ mới).
+
+**Cần 2 khóa Sandbox** (mã đơn vị bắt đầu bằng `SP-TEST-`, khóa bí mật bắt đầu bằng `spsk_test_`). Xin từ người giữ tài
+khoản SePay của nhóm (qua tin nhắn riêng, **không** đăng lên nhóm công khai, không commit, không chụp ảnh màn hình). Khóa
+thật (live) bị app từ chối.
+
+1. Mở file `.env` của bạn và thêm 3 dòng:
+   ```env
+   SEPAY_PG_ENABLED=true
+   SEPAY_PG_MERCHANT_ID=SP-TEST-...
+   SEPAY_PG_SECRET_KEY=spsk_test_...
+   ```
+2. Khởi động lại backend để nhận khóa mới:
+   - Chạy `.\scripts\dev.ps1` hoặc IntelliJ: tắt rồi chạy lại.
+   - Chạy Docker: `docker compose up -d --build app` (file `.env` được truyền vào container).
+3. Kiểm tra: mở `http://127.0.0.1:8080/api/payments/sepay-gateway/config`. Thấy `"enabled":true` và 3 kênh `CARD`,
+   `BANK_TRANSFER`, `NAPAS_BANK_TRANSFER` là xong. Thấy `"enabled":false` nghĩa là `.env` chưa có đủ 3 dòng hoặc chưa khởi
+   động lại. Nếu app báo lỗi `SePay gateway needs a sandbox merchant ID...` ngay khi khởi động thì một trong hai khóa bị dán
+   sai (thừa khoảng trắng, thiếu ký tự, hoặc là khóa live).
+4. Thử: đăng nhập `customer`, thêm hàng vào giỏ, đặt hàng, chọn **Thanh toán online**. Trên trang SePay: với QR bấm
+   **Giả lập thanh toán** (ngân hàng giả lập), với thẻ dùng thẻ thử nghiệm của SePay. **Không** quét bằng app ngân hàng
+   thật, không nhập thẻ thật. Quay lại thẻ web: trang tự kiểm tra mỗi 10 giây và hiện "Đã thu tiền".
+
+Lưu ý:
+- Cổng chạy ở `localhost` nên SePay không tự báo về web được. Web tự hỏi SePay (mỗi 10 giây khi đang mở trang thanh toán, và
+  một tác vụ nền mỗi phút). Đơn online chưa trả sau **30 phút** (`ONLINE_PAYMENT_TTL_SECONDS`) sẽ tự hủy.
+- Hoàn tiền đơn online làm **thủ công** (nhập chứng từ giả ở **Quản trị → Hoàn tiền**), SePay Sandbox không trả tiền lại.
+- Chạy bằng `python scripts/sepay_sandbox.py run` (gói JAR) cũng được: script tự lấy `DB_PASSWORD` trong `.env`, và có thể
+  đọc 2 khóa từ file `.env.sepaypg.local` thay vì `.env`. Chi tiết: [SEPAY_SANDBOX.md](SEPAY_SANDBOX.md).
+- Máy Windows báo lỗi `PKIX path building failed` khi gọi SePay: thêm `--windows-trust` vào lệnh `sepay_sandbox.py run`.
 
 ## 7. Reset toàn bộ dữ liệu về sạch ban đầu (trước buổi demo/bảo vệ)
 

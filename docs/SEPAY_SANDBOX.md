@@ -14,10 +14,15 @@ chuyển khoản bằng app ngân hàng thật.
 1. Trong my.sepay.vn → Cổng thanh toán, bật **Test Mode**; lấy mã đơn vị `SP-TEST-…`
    và Secret Key `spsk_test_…`. Kiểm tra mục Phương thức thanh toán đã bật thẻ, QR
    chuyển khoản và QR NAPAS.
-2. Tạo file `.env.sepaypg.local` (đã bị Git ignore) chỉ gồm hai dòng
-   `SEPAY_PG_MERCHANT_ID=…` và `SEPAY_PG_SECRET_KEY=…`. `scripts/sepay_sandbox.py run`
-   và Windows `.\scripts\dev.ps1` tự nạp file này; đủ cả hai khóa thì bật thanh toán online.
-   Khóa live bị từ chối. Không cần cấu hình `.env.sepay.local` nếu chỉ dùng cổng thanh toán này.
+2. Có hai cách đưa khóa vào (khóa live bị từ chối, cả hai file đều đã bị Git ignore):
+   - **Khuyên dùng cho cả nhóm:** thêm vào `.env` ba dòng `SEPAY_PG_ENABLED=true`,
+     `SEPAY_PG_MERCHANT_ID=…`, `SEPAY_PG_SECRET_KEY=…`. `dev.ps1`, IntelliJ, `docker compose`
+     và `sepay_sandbox.py run` đều nhận được (xem
+     [HUONG_DAN_CHAY_DU_AN.md](HUONG_DAN_CHAY_DU_AN.md#6c-bật-thanh-toán-online-sepay-sandbox-tùy-chọn)).
+   - Chỉ cho `scripts/sepay_sandbox.py run`: tạo `.env.sepaypg.local` gồm hai dòng
+     `SEPAY_PG_MERCHANT_ID=…` và `SEPAY_PG_SECRET_KEY=…`; đủ cả hai thì script bật thanh toán online.
+   `sepay_sandbox.py run` không còn cần `.env.sepay.local` (file của luồng QR + webhook cũ) và tự lấy
+   `DB_PASSWORD` từ `.env` nếu terminal chưa đặt; `check`, `login`, `listen` vẫn cần `.env.sepay.local`.
 3. Khách chọn **Thanh toán online** khi đặt hàng. Trang thanh toán của đơn có ba nút
    **Thẻ**, **Quét mã QR**, **QR NAPAS**; mỗi nút gửi form do server ký sang
    `https://pay-sandbox.sepay.vn/v1/checkout/init` ở thẻ mới.

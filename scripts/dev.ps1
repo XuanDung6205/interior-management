@@ -4,6 +4,8 @@
 .DESCRIPTION
     1. Loads .env (creates it from .env.example if missing and prompts you to fill passwords).
     2. Starts MariaDB 12.2 and Redis 7 via Docker Compose.
+    3. Runs idempotent V001-V020 migrations and unified demo seed (90 products / 270 SKUs, banners, articles, coupons, demo accounts).
+    4. Installs frontend dependencies if needed and starts Vite (http://127.0.0.1:5173) + Spring Boot (http://127.0.0.1:8080).
     3. Runs database migrations and demo seed.
     4. Builds React into the Spring Boot JAR and serves both at http://127.0.0.1:8086.
 #>

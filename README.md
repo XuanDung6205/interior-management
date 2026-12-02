@@ -49,6 +49,12 @@ docker compose up -d --build
 ```
 Mở `http://127.0.0.1:8080` (hoặc Swagger UI tại `http://127.0.0.1:8080/swagger-ui.html`). Container `db-init` tự động áp dụng `V001`–`V020` và nạp bộ dữ liệu mẫu trước khi khởi động `app`.
 
+### Thanh toán online (tùy chọn)
+
+Mặc định chỉ có thanh toán khi nhận hàng (COD). Muốn thử thanh toán online qua cổng SePay Sandbox (thẻ, QR, NAPAS QR), thêm
+`SEPAY_PG_ENABLED=true`, `SEPAY_PG_MERCHANT_ID` và `SEPAY_PG_SECRET_KEY` (khóa Sandbox xin từ nhóm, không commit) vào `.env`
+rồi khởi động lại. Xem [mục 6c](docs/HUONG_DAN_CHAY_DU_AN.md#6c-bật-thanh-toán-online-sepay-sandbox-tùy-chọn).
+
 ## Gói chạy độc lập (1 file JAR)
 
 ```powershell
