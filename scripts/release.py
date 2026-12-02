@@ -75,8 +75,12 @@ def build(offline=False, skip_npm_install=False):
     if not skip_npm_install:
         run_step([npm, 'ci', '--no-audit', '--no-fund'] + (['--offline'] if offline else []), ROOT / 'frontend')
     run_step([npm, 'run', 'build'], ROOT / 'frontend')
-    wrapper = ROOT / ('mvnw.cmd' if os.name == 'nt' else 'mvnw')
-    command = ([str(wrapper)] if os.name == 'nt' else ['sh', str(wrapper)])
+    system_mvn = shutil.which('mvn') if os.environ.get('CI') == 'true' else None
+    if system_mvn:
+        command = [system_mvn]
+    else:
+        wrapper = ROOT / ('mvnw.cmd' if os.name == 'nt' else 'mvnw')
+        command = ([str(wrapper)] if os.name == 'nt' else ['sh', str(wrapper)])
     command += (['-o'] if offline else []) + ['--batch-mode', '--no-transfer-progress', '-Pcommerce-release', '-DskipTests', 'clean', 'package']
     run_step(command, ROOT)
     candidates = list((ROOT / 'target' / 'commerce-release-build').glob('*.jar'))

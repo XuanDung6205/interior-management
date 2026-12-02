@@ -126,13 +126,7 @@ jobs:
 
       - name: Run complete Java regression with real MariaDB
         timeout-minutes: 12
-        run: |
-          for attempt in 1 2 3 4; do
-            bash ./mvnw --version && break
-            echo "Maven wrapper download attempt $attempt failed, retrying..."
-            sleep $((attempt * 5))
-          done
-          bash ./mvnw --batch-mode --no-transfer-progress test
+        run: mvn --batch-mode --no-transfer-progress test
 
       - name: Require database integration tests to have executed
         run: |
