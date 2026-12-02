@@ -132,7 +132,7 @@ it('preserves editorial content and customer links in the redesigned header', as
   expect(admin.queryByRole('link', { name: 'Quản lý tài khoản', exact: true })).not.toBeInTheDocument();
 });
 
-it('lands an admin on the management overview and hides storefront controls', async () => {
+it('lands an admin on the sale page and keeps storefront controls hidden', async () => {
   const { user, calls } = mount('/login', {
     'POST /api/session/login': admin,
   });
@@ -140,8 +140,8 @@ it('lands an admin on the management overview and hides storefront controls', as
   await user.type(screen.getByLabelText('Mật khẩu', { exact: true }), 'secret');
   await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
 
-  expect(await screen.findByRole('heading', { name: 'Tổng quan quản trị.' })).toBeInTheDocument();
-  expect(document.title).toBe('Tổng quan quản trị · Nếp Nhà');
+  expect(await screen.findByRole('heading', { name: 'Sale & tất cả sản phẩm.' })).toBeInTheDocument();
+  expect(document.title).toBe('Sale & sản phẩm · Nếp Nhà');
   expect(screen.queryByRole('link', { name: 'Trang chủ', exact: true })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Tìm kiếm sản phẩm' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Giỏ hàng' })).not.toBeInTheDocument();
@@ -155,7 +155,7 @@ it('lands an admin on the management overview and hides storefront controls', as
   expect(await screen.findByRole('heading', { name: 'Đổi mật khẩu' })).toBeInTheDocument();
   expect(screen.getByLabelText('Mật khẩu hiện tại')).toBeInTheDocument();
   expect(calls.some(call => call.url === '/api/cart')).toBe(false);
-  expect(calls.some(call => call.url === '/api/cart/merge')).toBe(false);
+  expect(calls.some(call => call.url === '/api/cart/merge')).toBe(true);
 });
 
 it('redirects an admin away from customer storefront routes', async () => {
@@ -323,8 +323,10 @@ it('logs in, explicitly merges the guest cart, then shows the merged server stat
   await user.type(screen.getByLabelText('Tên đăng nhập'), 'staff');
   await user.type(screen.getByLabelText('Mật khẩu', { exact: true }), 'secret');
   await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-  await screen.findByRole('heading', { name: /Giỏ hàng của bạn/ });
+  await screen.findByRole('heading', { name: 'Sale & tất cả sản phẩm.' });
   expect(calls.filter(c => c.url === '/api/cart/merge')).toHaveLength(1);
+  await user.click(screen.getByRole('link', { name: 'Giỏ hàng' }));
+  await screen.findByRole('heading', { name: /Giỏ hàng của bạn/ });
   await user.click(screen.getByRole('button', { name: 'Quản trị' }));
   expect(screen.getByRole('link', { name: 'Quản lý ưu đãi' })).toBeInTheDocument();
 });
@@ -352,7 +354,7 @@ it('registers a customer, returns to login, and preserves the guest cart until s
   expect(registration.headers['X-CSRF-TOKEN']).toBe('csrf');
   await user.type(screen.getByLabelText('Mật khẩu', { exact: true }), 'secret-pass-123');
   await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-  await screen.findByRole('heading', { name: /Giỏ hàng của bạn/ });
+  await screen.findByRole('heading', { name: 'Sale & tất cả sản phẩm.' });
   expect(calls.filter(call => call.url === '/api/cart/merge')).toHaveLength(1);
 });
 

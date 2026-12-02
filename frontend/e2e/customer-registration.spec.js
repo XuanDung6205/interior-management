@@ -35,7 +35,7 @@ test('a new customer can register and sign in, while duplicate email stays on th
   await page.getByLabel('Tên đăng nhập').fill(username);
   await page.getByLabel('Mật khẩu', { exact: true }).fill('secret-pass-123');
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await expect(page).toHaveURL(/\/cart$/);
+  await expect(page).toHaveURL(/\/sale$/);
   const session = await (await page.request.get('/api/session')).json();
   expect(session.authenticated).toBe(true);
   expect(session.user.username).toBe(username);

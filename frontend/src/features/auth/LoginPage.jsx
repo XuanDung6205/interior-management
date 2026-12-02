@@ -18,8 +18,8 @@ export default function LoginPage() {
   const [error, setError] = useState(null);
   const [mergeError, setMergeError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [mergeDestination, setMergeDestination] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const oauthHandled = useRef(false);
   const navigate = useNavigate();
@@ -27,11 +27,12 @@ export default function LoginPage() {
   const requested = location.state?.returnTo;
   const registeredUsername = location.state?.registeredUsername;
   const allowedReturnTo = value => typeof value === 'string' && /^\/(?:account(?:\/password)?|wishlist|reviews|products\/[a-z0-9-]+|checkout|notifications|orders(?:\/\d+(?:\/(?:payments|returns|print))?)?|admin(?:\/(?:(?:orders(?:\/\d+(?:\/(?:refunds|aftercare|print))?)?|payments(?:\/\d+)?|refunds(?:\/\d+)?)|catalog|dashboard|content|reviews|users|operations|coupons|inventory\/(?:receipts|operations|dispatch|shipments)))?)(?:\?.*)?$/.test(value);
-  const returnTo = allowedReturnTo(requested) ? requested : '/cart';
+  const hasReturnTo = allowedReturnTo(requested);
+  const returnTo = hasReturnTo ? requested : '/sale';
   const oauthResult = new URLSearchParams(location.search).get('oauth');
   useEffect(() => { api.request('/session/providers').then(providers => setGoogleEnabled(!!providers.google)).catch(() => setGoogleEnabled(false)); }, [api]);
   async function merge(destination) {
-    try { await api.mergeCart(); navigate(destination); }
+    try { await api.mergeCart(); navigate(destination, { replace: true }); }
     catch (value) { setMergeError(value); }
   }
   async function submit(event) {
@@ -40,8 +41,19 @@ export default function LoginPage() {
     try {
       const authenticated = await api.login(form.get('username').trim(), form.get('password'));
       setSession(authenticated);
-      try { await api.mergeCart(); } catch (mergeFailure) { setError(mergeFailure); }
-      window.location.assign('/sale');
+      const roles = authenticated.user?.roles || [];
+      const hasStaffAccess = roles.includes('ADMIN') || roles.includes('STAFF');
+      const destination = returnTo.startsWith('/admin')
+        ? !hasStaffAccess ? '/sale' : returnTo === '/admin/users' && !roles.includes('ADMIN') ? '/admin' : returnTo
+        : returnTo;
+      setMergeDestination(destination);
+      try { await api.mergeCart(); }
+      catch (value) {
+        if (hasReturnTo) { setMergeError(value); return; }
+        navigate('/sale', { replace: true, state: { loginMergeError: value?.message || 'Không thể gộp giỏ hàng lúc này.' } });
+        return;
+      }
+      navigate(destination, { replace: true });
       return;
     }
     catch (value) {
@@ -55,18 +67,14 @@ export default function LoginPage() {
     if (oauthResult === 'success') {
       if (!session?.authenticated) return;
       oauthHandled.current = true;
-      let destination = '/';
       try {
         window.sessionStorage.removeItem('commerceGoogleReturnTo');
       } catch { /* Private browsing may disable sessionStorage. */ }
-      const roles = session.user?.roles || [];
-      const hasStaffAccess = roles.includes('ADMIN') || roles.includes('STAFF');
-      if (destination.startsWith('/admin') && !hasStaffAccess) destination = '/cart';
-      if (destination === '/admin/users' && !roles.includes('ADMIN')) destination = '/admin';
-      navigate('/login', { replace: true });
-      setMergeDestination(destination);
-      if (roles.includes('ADMIN')) navigate(destination);
-      else merge(destination);
+      (async () => {
+        let mergeFailure;
+        try { await api.mergeCart(); } catch (value) { mergeFailure = value?.message || 'Không thể gộp giỏ hàng lúc này.'; }
+        navigate('/sale', { replace: true, state: mergeFailure ? { loginMergeError: mergeFailure } : null });
+      })();
       return;
     }
     oauthHandled.current = true;
@@ -78,7 +86,7 @@ export default function LoginPage() {
         : 'Không thể đăng nhập bằng Google. Vui lòng thử lại.';
     setError({ message });
     navigate('/login', { replace: true });
-  }, [oauthResult, session, returnTo, navigate]);
+  }, [api, oauthResult, session, returnTo, navigate]);
   return <section className="login-layout">
     <div className="login-story"><span className="eyebrow">CHÀO MỪNG VỀ NHÀ</span><h1>Một tài khoản.<br />Cả tổ ấm của bạn.</h1><p>Giữ những lựa chọn yêu thích trong giỏ và tiếp tục hoàn thiện không gian sống theo cách của riêng mình.</p><div className="line-art" aria-hidden="true"><div className="art-window" /><div className="art-lamp" /><div className="art-sofa" /><div className="art-floor" /></div><div className="story-note"><Icon name="leaf" /><span>Không gian đẹp bắt đầu từ những điều giản dị.</span></div></div>
     <div className="login-panel panel"><span className="eyebrow">NẾP NHÀ / TÀI KHOẢN</span><h2>Đăng nhập</h2><p className="muted">Tiếp tục với tài khoản cửa hàng của bạn.</p>

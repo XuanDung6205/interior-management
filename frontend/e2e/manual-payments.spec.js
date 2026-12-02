@@ -7,14 +7,15 @@ test.beforeEach(async ({ request }) => {
   expect(runtime.application).toBe('nep-nha-commerce');
   expect(runtime.isolatedData, 'Manual payment demo may only mutate an isolated development/test database').toBe(true);
 });
-// ADMIN accounts land on /admin after login; customers and staff return to the cart.
-const landingAfterLogin = username => username === (process.env.E2E_ADMIN_USER || 'admin') ? /\/admin$/ : /\/cart$/;
+// Successful login lands on /sale; visit the area this scenario exercises next.
+const landingAfterLogin = /\/sale$/;
 async function login(page, username) {
   await page.goto('/login');
   await page.getByLabel('Tên đăng nhập', { exact: true }).fill(username);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(process.env.DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await expect(page).toHaveURL(landingAfterLogin(username));
+  await expect(page).toHaveURL(landingAfterLogin);
+  await page.goto(username === (process.env.E2E_ADMIN_USER || 'admin') ? '/admin' : '/cart');
 }
 
 test('demo pending payment is manually confirmed once, exact proof replays after a lost response, and cancellation queues a refund', async ({ page: customerPage, browser, baseURL }) => {

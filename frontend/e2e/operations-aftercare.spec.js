@@ -11,14 +11,15 @@ async function api(page, path, method = 'GET', data, key) {
   expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBeTruthy();
   return response.status() === 204 ? null : response.json();
 }
-// ADMIN accounts land on /admin after login; customers and staff return to the cart.
-const landingAfterLogin = username => username === (process.env.E2E_ADMIN_USER || 'admin') ? /\/admin$/ : /\/cart$/;
+// Successful login lands on /sale; visit the area this scenario exercises next.
+const landingAfterLogin = /\/sale$/;
 async function login(page, username) {
   await page.goto('/login');
   await page.getByLabel('Tên đăng nhập', { exact: true }).fill(username);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(process.env.DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await expect(page).toHaveURL(landingAfterLogin(username));
+  await expect(page).toHaveURL(landingAfterLogin);
+  await page.goto(username === (process.env.E2E_ADMIN_USER || 'admin') ? '/admin' : '/cart');
 }
 async function noOverflow(page) { expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true); }
 

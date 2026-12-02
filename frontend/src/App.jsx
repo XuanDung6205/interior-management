@@ -66,11 +66,15 @@ export default function App() {
   const [api] = useState(() => createApiClient());
   const [session, setSession] = useState(null);
   const [error, setError] = useState(null);
+  const [loginMergeError, setLoginMergeError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const googleReturnHandled = useRef(false);
   const location = useLocation();
   const navigate = useNavigate();
+  useEffect(() => {
+    if (location.state?.loginMergeError) setLoginMergeError(location.state.loginMergeError);
+  }, [location.key, location.state]);
   useEffect(() => {
     let active = true;
     setError(null);
@@ -100,13 +104,18 @@ export default function App() {
     catch (value) { setError(value); }
     finally { setBusy(false); }
   }
+  async function retryLoginCartMerge() {
+    try { await api.mergeCart(); setLoginMergeError(null); }
+    catch (value) { setLoginMergeError(value?.message || 'Không thể gộp giỏ hàng lúc này.'); }
+  }
   return <SessionContext.Provider value={{ api, session, setSession, isStaff, isAdmin }}><CartToastProvider>
     <a className="skip-link" href="#main">Đến nội dung chính</a>
     <StoreHeader session={session} isStaff={isStaff} isAdmin={isAdmin} busy={busy} onLogout={logout} />
     <main id="main" className={location.pathname === '/' ? 'page-shell home-shell' : 'page-shell'} tabIndex="-1">
       <ErrorNotice error={error} onRetry={() => setRevision(value => value + 1)} />
+      {location.pathname === '/sale' && loginMergeError && <section className="notice warning" role="status"><p>Đã đăng nhập thành công, nhưng giỏ khách chưa gộp được.</p><ErrorNotice error={{ message: loginMergeError }} /><button className="button" disabled={busy} onClick={retryLoginCartMerge}>Thử gộp lại</button></section>}
       {!session ? !error && <Loading text="Đang kết nối cửa hàng…" /> : <Routes>
-        <Route path="/sale" element={<StorefrontPage isAdmin={isAdmin}><SalePage /></StorefrontPage>} />
+        <Route path="/sale" element={<SalePage />} />
         <Route path="/categories/:categorySlug" element={<StorefrontPage isAdmin={isAdmin}><SalePage /></StorefrontPage>} />
         <Route path="/collections/:collectionSlug" element={<StorefrontPage isAdmin={isAdmin}><SalePage /></StorefrontPage>} />
         <Route path="/admin/catalog" element={<StaffPage isStaff={isStaff}><CatalogAdminPage key={session.user?.id ?? 'guest'} /></StaffPage>} />
