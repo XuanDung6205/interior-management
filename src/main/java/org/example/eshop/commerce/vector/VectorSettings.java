@@ -14,7 +14,7 @@ public class VectorSettings {
     private final int maxAttempts;
 
     public VectorSettings(@Value("${commerce.vector.enabled:${VECTOR_ENABLED:false}}") boolean enabled,
-                          @Value("${spring.ai.gemini.api-key:${GEMINI_API_KEY:}}") String apiKey,
+                          @Value("${spring.ai.google.genai.embedding.api-key:${GEMINI_API_KEY:}}") String apiKey,
                           @Value("${commerce.vector.batch-size:${VECTOR_BATCH_SIZE:5}}") int batchSize,
                           @Value("${commerce.vector.interval-seconds:${VECTOR_INTERVAL_SECONDS:60}}") long intervalSeconds,
                           @Value("${commerce.vector.max-attempts:${VECTOR_MAX_ATTEMPTS:8}}") int maxAttempts) {

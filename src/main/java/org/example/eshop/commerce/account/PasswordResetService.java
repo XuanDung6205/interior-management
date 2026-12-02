@@ -31,7 +31,7 @@ public class PasswordResetService {
     public PasswordResetService(PasswordResetTokenStore tokens, EmailService emails,
                                 AccountRepository accounts, PasswordEncoder passwordEncoder,
                                 ObjectMapper mapper, Clock clock,
-                                @Value("${app.base-url:http://127.0.0.1:5173}") String frontendUrl) {
+                                @Value("${app.base-url:http://127.0.0.1:8080}") String frontendUrl) {
         this.tokens = tokens;
         this.emails = emails;
         this.accounts = accounts;

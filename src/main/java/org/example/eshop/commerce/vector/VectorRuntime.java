@@ -19,7 +19,7 @@ public class VectorRuntime {
     public record EnqueueResult(int queued, int skipped, long nextAfterId, boolean hasMore) {}
     public record RunResult(int scanned, int indexed, int deleted, int retried, int failed, int skipped) {}
     private record Claim(long id, long productId, String token, int attempt, VectorCatalog.Document document) {}
-    private enum Completion { INDEXED, DELETED, SKIPPED }
+    private enum Completion { INDEXED, SKIPPED }
     private final VectorOutboxRepository outbox;
     private final VectorCatalog catalog;
     private final Clock clock;
@@ -59,6 +59,11 @@ public class VectorRuntime {
 
     /** Bounded manual enqueue is useful even before an API key is installed. No provider IO. */
     public EnqueueResult enqueuePage(Long afterId, Integer limit, Long actor) {
+        return enqueuePage(afterId, limit, actor, false);
+    }
+
+    /** Force re-embeds products even when their current vector fingerprint is unchanged. */
+    public EnqueueResult enqueuePage(Long afterId, Integer limit, Long actor, boolean force) {
         long after = afterId == null ? 0 : afterId;
         if (after < 0 || limit == null || limit < 1 || limit > 100)
             throw CommerceException.invalid(Map.of("limit", "Số lượng phải từ 1 đến 100; mã bắt đầu không được âm."));
@@ -68,7 +73,7 @@ public class VectorRuntime {
             for (long id : ids.subList(0, Math.min(limit, ids.size()))) {
                 boolean added = Boolean.TRUE.equals(transactions.execute(tx -> {
                     var document = catalog.load(id, true);
-                    return document != null && ensureQueued(document, actor);
+                    return document != null && ensureQueued(document, actor, force);
                 }));
                 if (added) queued++; else skipped++;
                 after = id;
@@ -91,10 +96,9 @@ public class VectorRuntime {
                 Claim claim = transactions.execute(tx -> claim(candidate));
                 if (claim == null) { skipped++; continue; }
                 try {
-                    float[] vector = claim.document().active() ? embeddings.document(claim.document().text()) : null;
+                    float[] vector = embeddings.document(claim.document().text());
                     Completion completion = transactions.execute(tx -> persist(claim, vector));
                     if (completion == Completion.INDEXED) indexed++;
-                    else if (completion == Completion.DELETED) deleted++;
                     else skipped++;
                 } catch (RuntimeException failure) {
                     String code = failure instanceof EmbeddingFailure ? failure.getMessage() : "VECTOR_INDEX_FAILED";
@@ -119,21 +123,25 @@ public class VectorRuntime {
             if (states.isEmpty()) throw CommerceException.notFound("Không tìm thấy tác vụ vector.");
             if (!"DEAD".equals(states.get(0))) throw CommerceException.conflict("VECTOR_NOT_DEAD", "Chỉ tác vụ DEAD mới được thử lại thủ công.");
             supersedePending(document.productId());
-            outbox.retryDead(id, document.fingerprint(), document.active() ? "UPSERT" : "DELETE", reason.trim(), actor, now());
+            outbox.retryDead(id, document.fingerprint(), "UPSERT", reason.trim(), actor, now());
         });
         return snapshot();
     }
 
     private boolean ensureQueued(VectorCatalog.Document document, Long actor) {
+        return ensureQueued(document, actor, false);
+    }
+
+    private boolean ensureQueued(VectorCatalog.Document document, Long actor, boolean force) {
+        if (force) outbox.supersedeDeadTasks(document.productId(), now());
         var indexed = outbox.findIndexState(document.productId());
-        if (document.active() && !indexed.isEmpty() && document.fingerprint().equals(indexed.get(0).get("catalog_fingerprint")) &&
+        if (!force && !indexed.isEmpty() && document.fingerprint().equals(indexed.get(0).get("catalog_fingerprint")) &&
                 VectorSettings.MODEL.equals(indexed.get(0).get("embedding_model"))) return false;
-        if (!document.active() && indexed.isEmpty()) return false;
         var latest = outbox.findLatestTask(document.productId());
         if (!latest.isEmpty() && document.fingerprint().equals(latest.get(0).get("requested_fingerprint")) &&
                 Set.of("PENDING", "RETRY", "DEAD").contains(latest.get(0).get("state"))) return false;
         supersedePending(document.productId());
-        outbox.insertTask(document.productId(), document.active() ? "UPSERT" : "DELETE", document.fingerprint(), actor, now());
+        outbox.insertTask(document.productId(), "UPSERT", document.fingerprint(), actor, now());
         return true;
     }
 
@@ -158,7 +166,7 @@ public class VectorRuntime {
             return null;
         }
         String token = UUID.randomUUID().toString();
-        outbox.lease(candidate.id(), token, now().plusSeconds(60), document.fingerprint(), document.active() ? "UPSERT" : "DELETE", now());
+        outbox.lease(candidate.id(), token, now().plusSeconds(60), document.fingerprint(), "UPSERT", now());
         return new Claim(candidate.id(), candidate.productId(), token, attempts + 1, document);
     }
 
@@ -168,19 +176,14 @@ public class VectorRuntime {
         if (!current.fingerprint().equals(claim.document().fingerprint())) {
             sent(claim.id(), "VECTOR_SUPERSEDED"); ensureQueued(current, null); return Completion.SKIPPED;
         }
-        if (current.active()) {
-            boolean existing = outbox.hasVector(current.productId());
-            String text = GeminiEmbeddingClient.vectorText(vector);
-            if (!existing) {
-                String stableId = UUID.nameUUIDFromBytes(("eshop:catalog-product:" + current.productId()).getBytes(StandardCharsets.UTF_8)).toString();
-                outbox.insertVector(stableId, current.text(), text, current.productId(), current.fingerprint(), VectorSettings.MODEL, now());
-            } else outbox.updateVector(current.productId(), current.text(), text, current.fingerprint(), VectorSettings.MODEL, now());
-            sent(claim.id(), null);
-            return Completion.INDEXED;
-        }
-        outbox.deleteVector(current.productId());
+        boolean existing = outbox.hasVector(current.productId());
+        String text = GeminiEmbeddingClient.vectorText(vector);
+        if (!existing) {
+            String stableId = UUID.nameUUIDFromBytes(("eshop:catalog-product:" + current.productId()).getBytes(StandardCharsets.UTF_8)).toString();
+            outbox.insertVector(stableId, current.text(), text, current.productId(), current.fingerprint(), VectorSettings.MODEL, now());
+        } else outbox.updateVector(current.productId(), current.text(), text, current.fingerprint(), VectorSettings.MODEL, now());
         sent(claim.id(), null);
-        return Completion.DELETED;
+        return Completion.INDEXED;
     }
 
     private String fail(Claim claim, String code) {

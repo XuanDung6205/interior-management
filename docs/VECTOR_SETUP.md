@@ -3,10 +3,12 @@
 The commerce vector runtime is optional and defaults to `VECTOR_ENABLED=false`.
 Disabled startup makes no embedding request. Catalog/chat retain their SQL
 fallback when vector retrieval is disabled, unconfigured, unavailable or empty.
-The persistent index contains only public product names/descriptions, category
-names, active SKU descriptions and material names. It excludes customer,
+The persistent index embeds every product row's `name` and `description`,
+including drafts and inactive products. Search results still exclude inactive
+products and hidden categories. It excludes category, SKU, material, customer,
 address, order, payment, refund and stored conversation records.
 
+Spring AI's Google GenAI `EmbeddingModel` creates document and query embeddings.
 When semantic retrieval is enabled and configured, the current search question
 is sent to Gemini for a transient query embedding. The question embedding is
 not stored in `vector_store` or the reindex outbox. The runtime does not attach
@@ -54,7 +56,8 @@ To opt in, supply `GEMINI_API_KEY` privately to the backend process and set
 put keys in `VITE_*`, source files, SQL, URLs or command arguments. The model is
 fixed to `gemini-embedding-001` with exactly 768 finite normalized values. There
 is no production provider-host override. Requests use the official Google HTTPS
-endpoint, the key in a header, no redirects, bounded payloads and timeouts.
+endpoint, the key in a header, no redirects and a 12-second timeout. Provider
+retries are disabled; the persisted indexing outbox owns bounded retries.
 
 `configured=true` means a nonblank key was supplied; it does not establish that
 the credential works or that indexing succeeded. Set
@@ -93,11 +96,15 @@ needed; certificate validation remains enabled. This option applies to `run`.
 ## Operate and recover
 
 Open `/admin/operations` as STAFF/ADMIN. Inspect enabled/configured status,
-indexed products, queue counts and DEAD events. Enqueue a bounded page (the UI
-uses 25 products), then run a batch after enabling/configuring the provider.
-Enqueue only persists work; it does not perform provider IO. Repeat pages using
-the returned cursor until `hasMore=false`. Automatic bounded discovery also
-detects changed or missing catalog entries.
+indexed products, queue counts and DEAD events. **Lập chỉ mục lại toàn bộ sản
+phẩm** re-embeds every product, queues the work in bounded pages, and
+runs bounded batches; remaining work continues through the durable outbox
+worker. The action may consume Gemini quota. Enqueueing alone does not perform
+provider IO. Automatic bounded discovery also detects changed or missing
+catalog entries. Admin product creates/edits enqueue an update in the same
+database transaction; hard product deletion cascades its owned vector and
+outbox rows. Products marked inactive remain indexed but are not returned in
+catalog search.
 
 Work is claimed and persisted in short database transactions; the provider
 request occurs after the claim transaction finishes. Lease tokens and catalog
@@ -118,6 +125,13 @@ Vector retrieval returns product IDs. The app reads active status, current
 prices and live stock again; vector similarity cannot authorize a purchase,
 payment or stock reservation. See the [API contract](api/VECTOR_RUNTIME_CONTRACT.md)
 for exact operations and error codes.
+
+On `/sale`, an active exact SKU match is resolved first without sending the SKU
+to the embedding provider. Other search terms use semantic vector candidates
+when available, while the existing SQL search remains the fallback. A result
+must have cosine similarity of at least `0.65` (`VEC_DISTANCE_COSINE <= 0.35`);
+category and catalog filters still apply, and displayed availability remains
+live.
 
 ## Verification scope
 

@@ -37,6 +37,7 @@ export default function SalePage() {
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const query = params.get('query') || '';
+  const hasExplicitSort = params.has('sort');
   const category = route.categorySlug || params.get('category') || '';
   const collection = route.collectionSlug || params.get('collection') || '';
   const extras = Object.fromEntries(['brand', 'material', 'color', 'sizeLabel', 'minPrice', 'maxPrice', 'minWidth', 'maxWidth', 'minDepth', 'maxDepth', 'minHeight', 'maxHeight'].filter(key => params.get(key)).map(key => [key, params.get(key)]));
@@ -75,7 +76,8 @@ export default function SalePage() {
   }, [api, room, revision]);
   useEffect(() => {
     const controller = new AbortController();
-    const path = `/catalog/products?${new URLSearchParams({ query, category, room, sort, page, size: 12, ...JSON.parse(extraKey) })}`;
+    const filters = { query, category, room, ...(hasExplicitSort ? { sort } : {}), page, size: 12, ...JSON.parse(extraKey) };
+    const path = `/catalog/products?${new URLSearchParams(filters)}`;
     const previous = cached(api, path);
     if (previous) setCatalog(previous);
     setLoading(true); setError(null);
@@ -93,7 +95,7 @@ export default function SalePage() {
       .catch(value => { if (value.name !== 'AbortError') { setError(value); if (!previous) setCatalog(null); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [api, query, category, room, sort, page, extraKey, revision]);
+  }, [api, query, category, room, sort, hasExplicitSort, page, extraKey, revision]);
 
   function update(values) {
     const next = new URLSearchParams(params);

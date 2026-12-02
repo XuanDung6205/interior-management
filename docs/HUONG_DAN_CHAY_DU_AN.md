@@ -65,7 +65,7 @@ COMMERCE_REDIS_CACHE_ENABLED=true
 
 ### Các khóa tùy chọn (không bắt buộc — để trống web vẫn chạy bình thường)
 - **AI Chat tư vấn nội thất:** điền `GEMINI_API_KEY=...`
-- **Gửi email đặt lại mật khẩu (Resend):** điền `RESEND_API_KEY=...`, `RESEND_FROM_EMAIL=onboarding@resend.dev`, `APP_BASE_URL=http://127.0.0.1:5173`
+- **Gửi email đặt lại mật khẩu (Resend):** điền `RESEND_API_KEY=...`, `RESEND_FROM_EMAIL=onboarding@resend.dev`, `APP_BASE_URL=http://127.0.0.1:8086` khi chạy bằng `scripts/dev.ps1`.
 
 ---
 
@@ -99,7 +99,7 @@ là đã hoàn tất! Lệnh này **an toàn khi chạy lại** (chỉ bổ sung
   ```bash
   ./scripts/dev.sh
   ```
-Script sẽ tự động bật MariaDB + Redis, kiểm tra/chạy `db-init`, cài `node_modules` nếu thiếu, mở Frontend ở **`http://127.0.0.1:5173`** và Backend ở **`http://127.0.0.1:8080`**.
+Trên Windows, `dev.ps1` tự động bật MariaDB + Redis, chạy `db-init`, build React vào JAR Spring Boot rồi phục vụ cả Frontend và Backend tại **`http://127.0.0.1:8086`**. Cần Python 3.11+, Node theo `frontend/package.json` và JDK17+; không cần mở Vite riêng. Trên macOS/Linux, `dev.sh` hiện vẫn chạy Frontend Vite tại `http://127.0.0.1:5173` và Backend tại `http://127.0.0.1:8080`.
 
 ### Cách 2 — Chạy bằng IntelliJ IDEA + Vite *(tiện khi code & debug)*
 1. Đảm bảo `mariadb` và `redis` đang chạy trong Docker (`docker compose up -d mariadb redis`).
@@ -111,7 +111,7 @@ Script sẽ tự động bật MariaDB + Redis, kiểm tra/chạy `db-init`, cà
    npm ci          # chỉ cần chạy lần đầu hoặc khi package.json thay đổi
    npm run dev
    ```
-4. Truy cập web tại **`http://127.0.0.1:5173`**.
+4. Truy cập web tại **`http://127.0.0.1:5173`** (cách chạy Vite riêng trong IntelliJ).
 
 ### Cách 3 — Chạy 100% trong Docker *(không cần cài Java/Node)*
 ```powershell

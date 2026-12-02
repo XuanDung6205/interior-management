@@ -16,7 +16,8 @@ chuyển khoản bằng app ngân hàng thật.
    chuyển khoản và QR NAPAS.
 2. Tạo file `.env.sepaypg.local` (đã bị Git ignore) chỉ gồm hai dòng
    `SEPAY_PG_MERCHANT_ID=…` và `SEPAY_PG_SECRET_KEY=…`. `scripts/sepay_sandbox.py run`
-   tự nạp file này; đủ cả hai khóa thì bật thanh toán online. Khóa live bị từ chối.
+   và Windows `.\scripts\dev.ps1` tự nạp file này; đủ cả hai khóa thì bật thanh toán online.
+   Khóa live bị từ chối. Không cần cấu hình `.env.sepay.local` nếu chỉ dùng cổng thanh toán này.
 3. Khách chọn **Thanh toán online** khi đặt hàng. Trang thanh toán của đơn có ba nút
    **Thẻ**, **Quét mã QR**, **QR NAPAS**; mỗi nút gửi form do server ký sang
    `https://pay-sandbox.sepay.vn/v1/checkout/init` ở thẻ mới.

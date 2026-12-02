@@ -1,10 +1,15 @@
 package org.example.eshop.commerce.vector;
 
-import com.sun.net.httpserver.HttpServer;
 import org.example.eshop.commerce.CommerceApplication;
 import org.example.eshop.commerce.security.CommercePrincipal;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.embedding.Embedding;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.embedding.EmbeddingRequest;
+import org.springframework.ai.embedding.EmbeddingResponse;
+import org.springframework.ai.google.genai.text.GoogleGenAiTextEmbeddingOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
 import org.springframework.context.annotation.*;
@@ -15,7 +20,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.*;
 
-import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.*;
@@ -30,8 +34,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
-/** Real MariaDB native VECTOR and real loopback HTTP fixtures; this does not call live Google AI. */
-@SpringBootTest(classes=CommerceApplication.class, properties={"commerce.jobs.enabled=false", "spring.ai.gemini.api-key="})
+/** Real MariaDB native VECTOR and a deterministic Spring AI model fixture; no live Google AI calls. */
+@SpringBootTest(classes=CommerceApplication.class, properties={"commerce.jobs.enabled=false", "spring.ai.google.genai.embedding.api-key=fixture-key"})
 @Import(VectorRuntimeIntegrationTest.FixtureConfiguration.class)
 @ActiveProfiles("commerce")
 @EnabledIfEnvironmentVariable(named="COMMERCE_TEST_DB_URL", matches=".*furniture_shop_test_.*")
@@ -40,38 +44,35 @@ class VectorRuntimeIntegrationTest {
     static final AtomicInteger REQUESTS = new AtomicInteger();
     static volatile Consumer<JsonNode> DURING_REQUEST = body -> {};
     static volatile boolean PROVIDER_FAIL;
-    static HttpServer fixture;
-    static ExecutorService fixtureThreads;
-    static URI endpoint;
-    static synchronized URI startFixture() {
-        if (endpoint != null) return endpoint;
-        try {
-            fixture = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            fixtureThreads = Executors.newCachedThreadPool(); fixture.setExecutor(fixtureThreads);
-            fixture.createContext("/embed", exchange -> {
-                try {
-                    var body = new ObjectMapper().readTree(exchange.getRequestBody().readAllBytes());
-                    REQUESTS.incrementAndGet(); DURING_REQUEST.accept(body);
-                    String text = body.path("content").path("parts").get(0).path("text").asText();
-                    boolean query = "RETRIEVAL_QUERY".equals(body.path("taskType").asText());
-                    // Geometry is a declared semantic fixture: seats near query; desks orthogonal.
-                    String raw = query ? GeminiEmbeddingClientTest.vectorResponse(768,"1","0") :
-                            text.contains("Steel desk") ? GeminiEmbeddingClientTest.vectorResponse(768,"0","1") :
-                            text.contains("Oak lounge") ? GeminiEmbeddingClientTest.vectorResponse(768,"1","0") :
-                            GeminiEmbeddingClientTest.vectorResponse(768,"0.98","0.2");
-                    byte[] response = (PROVIDER_FAIL ? "PRIVATE_FIXTURE_PROVIDER_ERROR" : raw).getBytes(StandardCharsets.UTF_8);
-                    exchange.sendResponseHeaders(PROVIDER_FAIL ? 503 : 200,response.length);
-                    exchange.getResponseBody().write(response);
-                } finally { exchange.close(); }
-            });
-            fixture.start(); endpoint=URI.create("http://127.0.0.1:" + fixture.getAddress().getPort() + "/embed"); return endpoint;
-        } catch (Exception failure) { throw new ExceptionInInitializerError(failure); }
-    }
     @TestConfiguration
     static class FixtureConfiguration {
         @Bean @Primary VectorSettings fixtureSettings() { return new VectorSettings(true,"fixture-key",5,60,2); }
         @Bean @Primary GeminiEmbeddingClient fixtureClient(VectorSettings settings,ObjectMapper mapper) {
-            return new GeminiEmbeddingClient(settings,mapper,startFixture(),Duration.ofSeconds(3));
+            EmbeddingModel model = new EmbeddingModel() {
+                @Override public EmbeddingResponse call(EmbeddingRequest request) {
+                    REQUESTS.incrementAndGet();
+                    String text = request.getInstructions().get(0);
+                    var options = (GoogleGenAiTextEmbeddingOptions) request.getOptions();
+                    var body = mapper.createObjectNode();
+                    body.put("text",text);
+                    body.put("taskType",options.getTaskType().name());
+                    DURING_REQUEST.accept(body);
+                    if (PROVIDER_FAIL) throw new IllegalStateException("PRIVATE_FIXTURE_PROVIDER_ERROR");
+                    boolean query = options.getTaskType() == GoogleGenAiTextEmbeddingOptions.TaskType.RETRIEVAL_QUERY;
+                    float[] vector = new float[VectorSettings.DIMENSIONS];
+                    // Geometry is a declared semantic fixture: seats near query; desks orthogonal.
+                    if (query || text.contains("Oak lounge")) vector[0]=1;
+                    else if (text.contains("Steel desk")) vector[1]=1;
+                    else { vector[0]=0.98f; vector[1]=0.2f; }
+                    return new EmbeddingResponse(List.of(new Embedding(vector,0)));
+                }
+                @Override public float[] embed(Document document) {
+                    var options=GoogleGenAiTextEmbeddingOptions.builder()
+                            .taskType(GoogleGenAiTextEmbeddingOptions.TaskType.RETRIEVAL_DOCUMENT).build();
+                    return call(new EmbeddingRequest(List.of(document.getText()),options)).getResult().getOutput();
+                }
+            };
+            return new GeminiEmbeddingClient(settings,model);
         }
         @Bean @Primary Clock vectorClock() {
             return new Clock() {
@@ -125,10 +126,10 @@ class VectorRuntimeIntegrationTest {
         NOW.set(Instant.parse("2026-11-26T08:00:00Z")); PROVIDER_FAIL=false; REQUESTS.set(0); DURING_REQUEST=body -> {};
         jdbc.update("INSERT INTO categories(id,name,slug) VALUES(48001,'Vector furniture','vector-furniture')");
         jdbc.update("""
-                INSERT INTO products(id,category_id,name,slug,short_description,status) VALUES
-                (48001,48001,'Cloud sofa','vector-cloud','Public soft seat','ACTIVE'),
-                (48002,48001,'Oak lounge','vector-oak','Public reading seat','DRAFT'),
-                (48003,48001,'Steel desk','vector-desk','Public work table','DRAFT')
+                INSERT INTO products(id,category_id,name,slug,short_description,description,status) VALUES
+                (48001,48001,'Cloud sofa','vector-cloud','Public soft seat','Soft sofa for a small living room','ACTIVE'),
+                (48002,48001,'Oak lounge','vector-oak','Public reading seat','Comfortable oak chair for reading','DRAFT'),
+                (48003,48001,'Steel desk','vector-desk','Public work table','Compact steel desk for a home office','DRAFT')
                 """);
         for (long id : List.of(48001L,48002L,48003L)) {
             jdbc.update("INSERT INTO product_variants(id,product_id,sku,variant_key,name,price,status) VALUES(?,?,?,'one','Public SKU description',1234567,'ACTIVE')",id,id,"VECTOR-"+id);
@@ -160,7 +161,6 @@ class VectorRuntimeIntegrationTest {
         jdbc.update("DELETE FROM categories WHERE id=48001");
         jdbc.update("DELETE FROM users WHERE id IN (48001,48002)");
     }
-    @AfterAll static void closeFixture() { if(fixture!=null) { fixture.stop(0); fixtureThreads.shutdownNow(); } }
     JsonNode json(MvcResult result) throws Exception { return mapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)); }
     long eventId() { return jdbc.queryForObject("SELECT id FROM commerce_vector_reindex_outbox WHERE product_id=48001 ORDER BY id DESC LIMIT 1",Long.class); }
     VectorRuntime restarted() { return new VectorRuntime(new VectorOutboxRepository(jdbc),catalog,clock,settings,embeddings,transactions); }
@@ -168,14 +168,20 @@ class VectorRuntimeIntegrationTest {
     void advance(long seconds) { NOW.updateAndGet(time -> time.plusSeconds(seconds)); }
 
     @Test void realHttpNativeRankingAndRealServiceBranchesHydrateFreshPricesAndStock() throws Exception {
-        activateAll();
         var queued=json(mvc.perform(post("/api/admin/operations/vector/reindex").with(user(admin)).with(csrf()).contentType("application/json").content("{\"afterId\":0,\"limit\":100}")).andExpect(status().isOk()).andReturn());
         assertEquals(3,queued.path("queued").asInt()); assertEquals(0,REQUESTS.get());
         var run=json(mvc.perform(post("/api/admin/operations/vector/run").with(user(admin)).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isOk()).andReturn());
         assertEquals(3,run.path("indexed").asInt());
-        assertEquals(List.of(48002L,48001L),search.searchProducts("comfortable reading seat",2));
+        assertEquals(3,jdbc.queryForObject("SELECT COUNT(*) FROM vector_store WHERE catalog_product_id BETWEEN 48001 AND 48003",Integer.class));
+        assertEquals(List.of(48001L),search.searchProducts("comfortable reading seat",2));
+        activateAll();
+        assertEquals(List.of(48002L,48001L),search.searchProducts("comfortable reading seat",3));
         assertEquals(768,jdbc.queryForObject("SELECT JSON_LENGTH(VEC_ToText(embedding)) FROM vector_store WHERE catalog_product_id=48002",Integer.class));
         String content=jdbc.queryForObject("SELECT content FROM vector_store WHERE catalog_product_id=48002",String.class);
+        assertTrue(content.contains("Name: Oak lounge"));
+        assertTrue(content.contains("Description: Comfortable oak chair for reading"));
+        assertFalse(content.contains("Public reading seat"));
+        assertFalse(content.contains("VECTOR-48002"));
         assertFalse(content.contains("1234567")); assertFalse(content.contains("example.invalid"));
         int before=REQUESTS.get();
         var recommendations=json(mvc.perform(get("/api/commerce/recommendations?productId=48001&limit=1")).andExpect(status().isOk()).andReturn());
@@ -217,11 +223,11 @@ class VectorRuntimeIntegrationTest {
 
     @Test void changedCatalogWhileHttpIsInFlightRejectsStaleVectorAndQueuesFreshWork() {
         runtime.enqueuePage(0L,100,admin.id());
-        DURING_REQUEST=body -> { jdbc.update("UPDATE products SET short_description='Changed during HTTP' WHERE id=48001"); DURING_REQUEST=ignored -> {}; };
-        var first=runtime.runBatch(); assertEquals(0,first.indexed()); assertEquals(1,first.skipped());
+        DURING_REQUEST=body -> { jdbc.update("UPDATE products SET description='Changed during embedding' WHERE id=48001"); DURING_REQUEST=ignored -> {}; };
+        var first=runtime.runBatch(); assertEquals(2,first.indexed()); assertEquals(1,first.skipped());
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM vector_store WHERE catalog_product_id=48001",Integer.class));
         assertEquals(1,restarted().runBatch().indexed());
-        assertTrue(jdbc.queryForObject("SELECT content FROM vector_store WHERE catalog_product_id=48001",String.class).contains("Changed during HTTP"));
+        assertTrue(jdbc.queryForObject("SELECT content FROM vector_store WHERE catalog_product_id=48001",String.class).contains("Changed during embedding"));
     }
 
     @Test void expiredLeaseAndRestartFenceTheOldWorkerWithoutHoldingLocksDuringHttp() throws Exception {
@@ -233,7 +239,7 @@ class VectorRuntimeIntegrationTest {
         var pool=Executors.newSingleThreadExecutor();
         try {
             var old=pool.submit(runtime::runBatch); assertTrue(arrived.await(2,TimeUnit.SECONDS)); advance(61);
-            var recovered=restarted().runBatch(); assertEquals(1,recovered.indexed());
+            var recovered=restarted().runBatch(); assertEquals(3,recovered.indexed());
             release.countDown(); assertEquals(0,old.get(3,TimeUnit.SECONDS).indexed());
             assertEquals(2,jdbc.queryForObject("SELECT attempts FROM commerce_vector_reindex_outbox WHERE id=?",Integer.class,eventId()));
             assertEquals("SENT",jdbc.queryForObject("SELECT state FROM commerce_vector_reindex_outbox WHERE id=?",String.class,eventId()));
@@ -242,28 +248,42 @@ class VectorRuntimeIntegrationTest {
 
     @Test void outageBackoffDeadLetterAndManualRetrySurviveRestart() throws Exception {
         PROVIDER_FAIL=true;
-        assertEquals(1,runtime.runBatch().retried()); long id=eventId();
+        assertEquals(3,runtime.runBatch().retried()); long id=eventId();
         assertEquals(0,restarted().runBatch().scanned()); advance(31);
-        assertEquals(1,restarted().runBatch().failed());
+        assertEquals(3,restarted().runBatch().failed());
         assertEquals("DEAD",jdbc.queryForObject("SELECT state FROM commerce_vector_reindex_outbox WHERE id=?",String.class,id));
         assertEquals(0,restarted().runBatch().scanned());
         var status=json(mvc.perform(get("/api/admin/operations/vector").with(user(admin))).andExpect(status().isOk()).andReturn());
-        assertEquals(1,status.path("outbox").path("dead").asInt()); assertFalse(status.toString().contains("PRIVATE_FIXTURE"));
+        assertEquals(3,status.path("outbox").path("dead").asInt()); assertFalse(status.toString().contains("PRIVATE_FIXTURE"));
         PROVIDER_FAIL=false;
         var retry=json(mvc.perform(post("/api/admin/operations/vector/events/"+id+"/retry").with(user(admin)).with(csrf()).contentType("application/json").content("{\"reason\":\"Đã sửa kết nối\"}")).andExpect(status().isOk()).andReturn());
-        assertEquals(0,retry.path("outbox").path("dead").asInt()); assertEquals(1,restarted().runBatch().indexed());
+        assertEquals(2,retry.path("outbox").path("dead").asInt()); assertEquals(1,restarted().runBatch().indexed());
         assertEquals(admin.id(),jdbc.queryForObject("SELECT retried_by FROM commerce_vector_reindex_outbox WHERE id=?",Long.class,id));
     }
 
-    @Test void stableIdsInactiveDeletionAndForeignKeyCascadePreserveGenericVectors() {
-        assertEquals(1,runtime.runBatch().indexed());
+    @Test void stableIdsIncludeInactiveProductsButSearchFiltersThemAndForeignKeyCascadePreservesGenericVectors() {
+        assertEquals(3,runtime.runBatch().indexed());
         String stable=jdbc.queryForObject("SELECT id FROM vector_store WHERE catalog_product_id=48001",String.class);
         jdbc.update("UPDATE product_variants SET name='Changed public SKU description' WHERE id=48001");
-        assertEquals(1,restarted().runBatch().indexed());
+        int requestsBefore=REQUESTS.get();
+        assertEquals(0,restarted().runBatch().indexed());
+        assertEquals(requestsBefore,REQUESTS.get());
+        assertEquals(stable,jdbc.queryForObject("SELECT id FROM vector_store WHERE catalog_product_id=48001",String.class));
+        assertEquals(3,runtime.enqueuePage(0L,100,admin.id(),true).queued());
+        assertEquals(3,restarted().runBatch().indexed());
+        assertTrue(REQUESTS.get()>requestsBefore);
         assertEquals(stable,jdbc.queryForObject("SELECT id FROM vector_store WHERE catalog_product_id=48001",String.class));
         int before=REQUESTS.get(); jdbc.update("UPDATE products SET status='DRAFT' WHERE id=48001");
-        assertEquals(1,restarted().runBatch().deleted()); assertEquals(before,REQUESTS.get());
-        jdbc.update("UPDATE products SET status='ACTIVE' WHERE id=48001"); assertEquals(1,restarted().runBatch().indexed());
+        assertEquals(0,restarted().runBatch().indexed()); assertEquals(before,REQUESTS.get());
+        assertEquals(3,jdbc.queryForObject("SELECT COUNT(*) FROM vector_store WHERE catalog_product_id BETWEEN 48001 AND 48003",Integer.class));
+        assertFalse(search.searchProducts("Cloud sofa",3).contains(48001L));
+        jdbc.update("UPDATE products SET status='ACTIVE' WHERE id=48001");
+        assertEquals(0,restarted().runBatch().indexed());
+        assertTrue(search.searchProducts("Cloud sofa",3).contains(48001L));
+        jdbc.update("UPDATE categories SET is_active=0 WHERE id=48001");
+        assertFalse(search.searchProducts("Cloud sofa",3).contains(48001L));
+        jdbc.update("UPDATE categories SET is_active=1 WHERE id=48001");
+        assertTrue(search.searchProducts("Cloud sofa",3).contains(48001L));
         // MariaDB12.2 native VECTOR currently leaves a hidden PK tombstone after FK cascade.
         // Use a one-off auto-generated parent/UUID for this constraint assertion; fixed fixture IDs
         // are explicitly deleted before parent cleanup and remain reusable across methods/runs.
@@ -284,8 +304,9 @@ class VectorRuntimeIntegrationTest {
         try {
             var first=pool.submit(() -> runtime.enqueuePage(0L,100,admin.id()));
             var second=pool.submit(() -> restarted().enqueuePage(0L,100,admin.id()));
-            assertEquals(1,first.get(5,TimeUnit.SECONDS).queued()+second.get(5,TimeUnit.SECONDS).queued());
+            assertEquals(3,first.get(5,TimeUnit.SECONDS).queued()+second.get(5,TimeUnit.SECONDS).queued());
             assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM commerce_vector_reindex_outbox WHERE product_id=48001",Integer.class));
+            assertEquals(3,jdbc.queryForObject("SELECT COUNT(*) FROM commerce_vector_reindex_outbox WHERE product_id BETWEEN 48001 AND 48003",Integer.class));
         } finally { pool.shutdownNow(); }
         assertEquals(0,REQUESTS.get());
     }

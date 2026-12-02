@@ -4,6 +4,7 @@ No token/secret appears in command arguments or output. Never calls a live API.
 The CLI OAuth session is separate from API Access and requires `sepay login` once.
 """
 import argparse
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+from ctypes import wintypes
 import urllib.request
 import urllib.error
 import release
@@ -26,9 +28,80 @@ GATEWAY_ALLOWED = {'SEPAY_PG_MERCHANT_ID', 'SEPAY_PG_SECRET_KEY'}
 GATEWAY_PASSED = GATEWAY_ALLOWED | {'SEPAY_PG_ENABLED'}
 
 
-def private_environment(path):
+def _windows_kill_on_parent_exit_job():
+    """Create a Windows job that terminates assigned children when this CLI exits."""
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel32.SetInformationJobObject.restype = wintypes.BOOL
+
+    class BasicLimitInformation(ctypes.Structure):
+        _fields_ = [
+            ('PerProcessUserTimeLimit', ctypes.c_int64), ('PerJobUserTimeLimit', ctypes.c_int64),
+            ('LimitFlags', wintypes.DWORD), ('MinimumWorkingSetSize', ctypes.c_size_t),
+            ('MaximumWorkingSetSize', ctypes.c_size_t), ('ActiveProcessLimit', wintypes.DWORD),
+            ('Affinity', ctypes.c_size_t), ('PriorityClass', wintypes.DWORD), ('SchedulingClass', wintypes.DWORD),
+        ]
+
+    class IoCounters(ctypes.Structure):
+        _fields_ = [('ReadOperationCount', ctypes.c_uint64), ('WriteOperationCount', ctypes.c_uint64),
+                    ('OtherOperationCount', ctypes.c_uint64), ('ReadTransferCount', ctypes.c_uint64),
+                    ('WriteTransferCount', ctypes.c_uint64), ('OtherTransferCount', ctypes.c_uint64)]
+
+    class ExtendedLimitInformation(ctypes.Structure):
+        _fields_ = [('BasicLimitInformation', BasicLimitInformation), ('IoInfo', IoCounters),
+                    ('ProcessMemoryLimit', ctypes.c_size_t), ('JobMemoryLimit', ctypes.c_size_t),
+                    ('PeakProcessMemoryUsed', ctypes.c_size_t), ('PeakJobMemoryUsed', ctypes.c_size_t)]
+
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+    limits = ExtendedLimitInformation()
+    limits.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not kernel32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        error = ctypes.WinError(ctypes.get_last_error())
+        kernel32.CloseHandle(job)
+        raise error
+    return kernel32, job
+
+
+def run_managed(command, env, cwd):
+    """Keep the local app attached to this terminal and clean up its process tree on exit."""
+    if os.name != 'nt':
+        return subprocess.call(command, env=env, cwd=cwd)
+
+    kernel32, job = _windows_kill_on_parent_exit_job()
+    process = None
+    try:
+        process = subprocess.Popen(command, env=env, cwd=cwd)
+        if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(process._handle)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return process.wait()
+    except KeyboardInterrupt:
+        if process and process.poll() is None:
+            process.terminate()
+            process.wait()
+        return 130
+    finally:
+        if process and process.poll() is None:
+            process.terminate()
+            process.wait()
+        kernel32.CloseHandle(job)
+
+
+def private_environment(path, allow_missing=False):
     values = {}
-    for line in Path(path).read_text(encoding='utf-8-sig').splitlines():
+    path = Path(path)
+    if not path.is_file() and not allow_missing:
+        raise ValueError('Private SePay configuration file is missing.')
+    lines = path.read_text(encoding='utf-8-sig').splitlines() if path.is_file() else []
+    for line in lines:
         line = line.strip()
         if not line or line.startswith('#'):
             continue
@@ -112,7 +185,7 @@ def main():
     try:
         if not 1 <= args.port <= 65535:
             raise ValueError('Invalid local application port.')
-        env = private_environment(args.config)
+        env = private_environment(args.config, allow_missing=args.action == 'run')
         if args.action == 'check':
             api_check(env)
             return 0
@@ -134,7 +207,7 @@ def main():
                 command[1:1] = ['-Djavax.net.ssl.trustStoreType=Windows-ROOT', '-Djavax.net.ssl.trustStore=NONE']
             print('Starting local SePay Sandbox demo on port ' + str(args.port)
                   + ('; online payment (card, QR, NAPAS QR) on' if gateway.get('SEPAY_PG_ENABLED') else '; online payment off'), flush=True)
-            return subprocess.call(command, env=child, cwd=ROOT)
+            return run_managed(command, env=child, cwd=ROOT)
         command = [sepay_cli()]
         if args.action == 'login':
             command += ['login', '--profile', 'interior-sandbox', '--scopes', 'read']

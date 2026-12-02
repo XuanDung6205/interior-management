@@ -46,7 +46,8 @@ credential validation or indexing success.
 be 1–100. Returns `queued`, `skipped`, `nextAfterId` and `hasMore`. Use the
 returned cursor for the next page. Current fingerprints and existing work can
 make an entry skipped. Enqueue performs no provider request and is allowed
-before a key is installed. The actor is taken from the staff session.
+before a key is installed. Every product row is eligible, including drafts and
+inactive products. The actor is taken from the staff session.
 
 ## Run one bounded batch
 
@@ -55,7 +56,10 @@ before a key is installed. The actor is taken from the staff session.
 The configured batch size bounds claimed work. `retried` counts failed work
 scheduled for another attempt and is a subset of `failed`. A successful HTTP
 response alone does not imply an indexed product: inspect these counters and
-the refreshed status. Provider failure keeps durable retry/dead state.
+the refreshed status. `deleted` is retained for response compatibility; product
+deletion cascades its vector and outbox rows, so normal batches report zero.
+Provider failure keeps durable retry/dead state. Search still excludes products
+that are inactive or belong to hidden categories.
 
 Disabled or unconfigured execution returns a controlled conflict with
 `VECTOR_DISABLED` or `VECTOR_NOT_CONFIGURED`. An enabled runtime whose vector

@@ -39,17 +39,10 @@ export default function LoginPage() {
     const form = new FormData(event.currentTarget);
     try {
       const authenticated = await api.login(form.get('username').trim(), form.get('password'));
-      const roles = authenticated.user?.roles || [];
-      const hasStaffAccess = roles.includes('ADMIN') || roles.includes('STAFF');
-      // chọn trang để chuyển user đến
-      const destination =
-          returnTo.startsWith('/admin')
-        ? !hasStaffAccess ? '/cart' : returnTo === '/admin/users' && !roles.includes('ADMIN') ? '/admin' : returnTo
-        : roles.includes('ADMIN') ? '/admin' : returnTo;
-      setMergeDestination(destination);
       setSession(authenticated);
-      if (roles.includes('ADMIN')) navigate(destination);
-      else await merge(destination);
+      try { await api.mergeCart(); } catch (mergeFailure) { setError(mergeFailure); }
+      window.location.assign('/sale');
+      return;
     }
     catch (value) {
       if (value?.code === 'INVALID_CREDENTIALS') value.message = 'Tên đăng nhập hoặc mật khẩu không đúng.';

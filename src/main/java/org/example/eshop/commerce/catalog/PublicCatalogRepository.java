@@ -51,13 +51,36 @@ public class PublicCatalogRepository {
         return jdbc.queryForList("SELECT DISTINCT v.size_label FROM product_variants v JOIN products p ON p.id=v.product_id JOIN categories c ON c.id=p.category_id WHERE v.status='ACTIVE' AND p.status='ACTIVE' AND c.is_active=1 AND v.size_label IS NOT NULL AND v.size_label<>'' ORDER BY v.size_label",Map.of(),String.class);
     }
 
+    public boolean hasActiveExactSku(String sku) {
+        Long count=jdbc.queryForObject("""
+                SELECT COUNT(*) FROM product_variants v
+                JOIN products p ON p.id=v.product_id
+                JOIN categories c ON c.id=p.category_id
+                WHERE v.sku=:sku AND v.status='ACTIVE' AND p.status='ACTIVE' AND c.is_active=1
+                """,Map.of("sku",sku),Long.class);
+        return count!=null && count>0;
+    }
+
     /** One card per product, showing its cheapest SKU that matches every filter. availableQuantity is 0 here. */
     public CatalogPage findProducts(Map<String,String> f, int page, int size) {
+        return findProducts(f,page,size,null,null);
+    }
+
+    /**
+     * Semantic IDs constrain the product set and retain vector rank for default ordering.
+     * exactSku constrains both the product and displayed variant to the exact active SKU.
+     */
+    public CatalogPage findProducts(Map<String,String> f, int page, int size, List<Long> semanticIds, String exactSku) {
         var args=new MapSqlParameterSource().addValue("size",size).addValue("offset",(long)page*size);
         StringBuilder sku=new StringBuilder("v2.product_id=p.id AND v2.status='ACTIVE'");
         String query=f.getOrDefault("query","");
         args.addValue("query",query).addValue("pattern","%"+query.replace("=","==").replace("%","=%").replace("_","=_")+"%");
-        sku.append(" AND (:query='' OR p.name LIKE :pattern ESCAPE '=' OR p.short_description LIKE :pattern ESCAPE '=' OR v2.sku LIKE :pattern ESCAPE '=')");
+        if(exactSku!=null) {
+            sku.append(" AND v2.sku=:exactSku");
+            args.addValue("exactSku",exactSku);
+        } else if(semanticIds==null) {
+            sku.append(" AND (:query='' OR p.name LIKE :pattern ESCAPE '=' OR p.short_description LIKE :pattern ESCAPE '=' OR v2.sku LIKE :pattern ESCAPE '=')");
+        }
         for(String dimension:List.of("Price","Width","Depth","Height")) {
             String col=dimension.equals("Price")?"price":dimension.toLowerCase()+"_mm";
             for(String bound:List.of("min","max")) {
@@ -72,6 +95,10 @@ public class PublicCatalogRepository {
             sku.append(" AND EXISTS(SELECT 1 FROM variant_materials vm JOIN materials m ON m.id=vm.material_id WHERE vm.variant_id=v2.id AND m.is_active=1 AND m.slug=:material)"); args.addValue("material",f.get("material"));
         }
         StringBuilder where=new StringBuilder(" WHERE p.status='ACTIVE' AND c.is_active=1");
+        if(semanticIds!=null) {
+            where.append(" AND p.id IN (:semanticIds)");
+            args.addValue("semanticIds",semanticIds);
+        }
         String cte="WITH RECURSIVE allowed_categories AS (SELECT id FROM categories WHERE slug=:category AND is_active=1 UNION ALL SELECT c.id FROM categories c JOIN allowed_categories ac ON c.parent_id=ac.id WHERE c.is_active=1) ";
         String category=f.getOrDefault("category","");
         if(!category.isEmpty()) { where.append(" AND p.category_id IN(SELECT id FROM allowed_categories)"); args.addValue("category",category); } else cte="";
@@ -80,7 +107,8 @@ public class PublicCatalogRepository {
             where.append(" AND EXISTS(SELECT 1 FROM "+link+" l JOIN "+table+" t ON t.id=l."+fk+" WHERE l.product_id=p.id AND t.is_active=1 AND (t.slug=:"+key+" OR t.slug=CONCAT('demo-',:"+key+")))"); args.addValue(key,f.get(key));
         }
         if(!f.getOrDefault("brand","").isEmpty()) { where.append(" AND EXISTS(SELECT 1 FROM brands b WHERE b.id=p.brand_id AND b.is_active=1 AND b.slug=:brand)"); args.addValue("brand",f.get("brand")); }
-        String order=switch(f.getOrDefault("sort","newest")) { case "price_asc"->"v.price,p.id DESC";case "price_desc"->"v.price DESC,p.id DESC";case "name"->"p.name,p.id DESC";default->"p.id DESC"; };
+        String order=semanticIds!=null && !f.containsKey("sort") ? "FIELD(p.id,:semanticIds)" :
+                switch(f.getOrDefault("sort","newest")) { case "price_asc"->"v.price,p.id DESC";case "price_desc"->"v.price DESC,p.id DESC";case "name"->"p.name,p.id DESC";default->"p.id DESC"; };
         // Select the cheapest matching SKU, so displayed price and all filters describe the same SKU.
         String from=" FROM products p JOIN categories c ON c.id=p.category_id JOIN product_variants v ON v.id=(SELECT v2.id FROM product_variants v2 WHERE "+sku+" ORDER BY v2.price,v2.id LIMIT 1)";
         long count=jdbc.queryForObject(cte+"SELECT COUNT(*)"+from+where,args,Long.class);

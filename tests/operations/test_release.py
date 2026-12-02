@@ -60,6 +60,20 @@ class ReleaseCliTest(unittest.TestCase):
             self.assertEqual(env['SERVER_PORT'], '8082')
             self.assertEqual(env['SPRING_PROFILES_ACTIVE'], 'commerce')
 
+    def test_vector_enabled_from_private_env_is_explicitly_passed_to_spring(self):
+        with tempfile.TemporaryDirectory() as directory:
+            jar = example_release(directory)
+            with patch.dict(os.environ, {'DB_PASSWORD': 'private', 'VECTOR_ENABLED': 'true'}, clear=True), patch.object(release, 'java_command', return_value='java'):
+                command, _ = release.prepare_run(jar, 'furniture_shop_dev', 8080)
+            self.assertIn('--commerce.vector.enabled=true', command)
+
+    def test_invalid_vector_enabled_value_does_not_start_the_application(self):
+        with tempfile.TemporaryDirectory() as directory:
+            jar = example_release(directory)
+            with patch.dict(os.environ, {'DB_PASSWORD': 'private', 'VECTOR_ENABLED': 'maybe'}, clear=True), patch.object(release, 'java_command', return_value='java'):
+                with self.assertRaisesRegex(ValueError, 'VECTOR_ENABLED must be true or false'):
+                    release.prepare_run(jar, 'furniture_shop_dev', 8080)
+
     def test_tampered_jar_or_metadata_cannot_run(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'DB_PASSWORD': 'private'}, clear=True):
             jar = example_release(directory)

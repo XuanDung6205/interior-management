@@ -22,7 +22,7 @@ public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public GoogleLoginSuccessHandler(GoogleAccountService accounts,
-                                     @Value("${app.frontend-url:http://127.0.0.1:5173}") String frontendUrl) {
+                                     @Value("${app.frontend-url:http://127.0.0.1:8080}") String frontendUrl) {
         this.accounts = accounts;
         this.frontendUrl = frontendUrl.replaceAll("/+$", "");
     }
@@ -59,7 +59,7 @@ public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
             contexts.saveContext(SecurityContextHolder.createEmptyContext(), request, response);
         }
         response.sendRedirect("success".equals(outcome)
-                ? frontendUrl + "/?oauth=success"
+                ? frontendUrl + "/sale?oauth=success"
                 : frontendUrl + "/login?oauth=" + outcome);
     }
 }

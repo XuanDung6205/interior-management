@@ -13,6 +13,8 @@ import java.util.Map;
  */
 @Repository
 public class VectorOutboxRepository {
+    private static final double MIN_COSINE_SIMILARITY = 0.65d;
+    private static final double MAX_COSINE_DISTANCE = 1.0d - MIN_COSINE_SIMILARITY;
     public record Candidate(long id, long productId) {}
 
     private final JdbcTemplate jdbc;
@@ -104,6 +106,13 @@ public class VectorOutboxRepository {
                 """, now, now, productId);
     }
 
+    public void supersedeDeadTasks(long productId, LocalDateTime now) {
+        jdbc.update("""
+                UPDATE commerce_vector_reindex_outbox SET state='SENT',last_error='VECTOR_SUPERSEDED',processed_at=?,
+                lease_token=NULL,lease_until=NULL,updated_at=? WHERE product_id=? AND state='DEAD'
+                """, now, now, productId);
+    }
+
     public void markDead(long taskId, String error, LocalDateTime now) {
         jdbc.update("UPDATE commerce_vector_reindex_outbox SET state='DEAD',last_error=?,lease_token=NULL,lease_until=NULL,updated_at=? WHERE id=?", error, now, taskId);
     }
@@ -131,7 +140,7 @@ public class VectorOutboxRepository {
                 """, state, nextAttemptAt, error, now, taskId, token);
     }
 
-    /** error is null for a successful index or delete. */
+    /** error is null for a successful index. */
     public void markSent(long taskId, String error, LocalDateTime now) {
         jdbc.update("""
                 UPDATE commerce_vector_reindex_outbox SET state='SENT',processed_at=?,updated_at=?,last_error=?,
@@ -165,16 +174,21 @@ public class VectorOutboxRepository {
                 """, content, vectorText, fingerprint, model, now, productId);
     }
 
-    public void deleteVector(long productId) {
-        jdbc.update("DELETE FROM vector_store WHERE catalog_product_id=?", productId);
-    }
-
-    /** Active products nearest to the query vector (cosine distance), for this embedding model. */
+    /** Currently visible products above the minimum cosine similarity, for this model. */
     public List<Long> findNearestActiveProducts(String model, String vectorText, int limit) {
         return jdbc.queryForList("""
-                SELECT v.catalog_product_id FROM vector_store v JOIN products p ON p.id=v.catalog_product_id
-                WHERE p.status='ACTIVE' AND v.embedding_model=?
-                ORDER BY VEC_DISTANCE_COSINE(v.embedding,VEC_FromText(?)),v.catalog_product_id LIMIT ?
-                """, Long.class, model, vectorText, limit);
+                SELECT nearest.catalog_product_id FROM (
+                    SELECT v.catalog_product_id,
+                           VEC_DISTANCE_COSINE(v.embedding,VEC_FromText(?)) AS cosine_distance
+                    FROM vector_store v
+                    JOIN products p ON p.id=v.catalog_product_id
+                    JOIN categories c ON c.id=p.category_id
+                    WHERE p.status='ACTIVE' AND c.is_active=1 AND v.embedding_model=?
+                    ORDER BY VEC_DISTANCE_COSINE(v.embedding,VEC_FromText(?)),v.catalog_product_id
+                    LIMIT ?
+                ) nearest
+                WHERE nearest.cosine_distance<=?
+                ORDER BY nearest.cosine_distance,nearest.catalog_product_id
+                """, Long.class, vectorText, model, vectorText, limit, MAX_COSINE_DISTANCE);
     }
 }

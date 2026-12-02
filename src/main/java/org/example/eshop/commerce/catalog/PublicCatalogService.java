@@ -3,6 +3,7 @@ package org.example.eshop.commerce.catalog;
 import org.example.eshop.commerce.catalog.PublicCatalogResponses.*;
 import org.example.eshop.commerce.common.CommerceException;
 import org.example.eshop.commerce.port.InventoryPort;
+import org.example.eshop.commerce.vector.CatalogVectorSearch;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -23,11 +24,14 @@ public class PublicCatalogService {
     private final PublicCatalogRepository repository;
     private final InventoryPort inventory;
     private final CatalogCache cache;
+    private final CatalogVectorSearch vectorSearch;
 
-    public PublicCatalogService(PublicCatalogRepository repository, InventoryPort inventory, CatalogCache cache) {
+    public PublicCatalogService(PublicCatalogRepository repository, InventoryPort inventory, CatalogCache cache,
+                                CatalogVectorSearch vectorSearch) {
         this.repository = repository;
         this.inventory = inventory;
         this.cache = cache;
+        this.vectorSearch = vectorSearch;
     }
 
     public List<Category> categories() {
@@ -46,7 +50,14 @@ public class PublicCatalogService {
         filters.forEach((key,value)->normalized.put(key,value.trim()));
         validateFilters(normalized);
         int page=integer(normalized,"page",0),size=integer(normalized,"size",12);
-        CatalogPage raw=cache.read("list:"+normalized,CatalogPage.class,()->repository.findProducts(normalized,page,size));
+        CatalogPage raw=cache.read("list:vector-v2:"+normalized,CatalogPage.class,()->{
+            String searchQuery=normalized.getOrDefault("query","");
+            if(!searchQuery.isEmpty() && repository.hasActiveExactSku(searchQuery))
+                return repository.findProducts(normalized,page,size,null,searchQuery);
+            var semanticIds=searchQuery.isEmpty()?List.<Long>of():vectorSearch.searchProducts(searchQuery,20);
+            return semanticIds.isEmpty()?repository.findProducts(normalized,page,size):
+                    repository.findProducts(normalized,page,size,semanticIds,null);
+        });
         var quantities=inventory.availableQuantities(raw.items().stream().map(ProductCard::variantId).collect(Collectors.toSet()));
         return new CatalogPage(raw.items().stream().map(i->new ProductCard(i.id(),i.slug(),i.name(),i.shortDescription(),i.categoryName(),i.categorySlug(),i.variantId(),i.sku(),i.price(),i.compareAtPrice(),i.imageUrl(),quantities.getOrDefault(i.variantId(),0))).toList(),raw.page(),raw.size(),raw.totalElements(),raw.totalPages());
     }

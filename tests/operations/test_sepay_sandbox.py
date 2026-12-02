@@ -67,5 +67,14 @@ class SePaySetupTest(unittest.TestCase):
             self.assertEqual('spsk_test_private0001',child['SEPAY_PG_SECRET_KEY'])
             self.assertNotIn('spsk_test_private0001',' '.join(args))
 
+    def test_gateway_run_works_without_legacy_webhook_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pg=Path(directory)/'pg.env'
+            pg.write_text('SEPAY_PG_MERCHANT_ID=SP-TEST-ABC123\nSEPAY_PG_SECRET_KEY=spsk_test_private0001\n',encoding='utf-8')
+            missing_config=Path(directory)/'missing.env'
+            with patch.object(sys,'argv',['tool','run','--config',str(missing_config),'--gateway-config',str(pg)]),patch.object(setup.release,'prepare_run',return_value=(['java','-jar','app.jar'],{'PATH':'x'})),patch.object(setup.subprocess,'call',return_value=0) as call:
+                self.assertEqual(0,setup.main())
+            self.assertEqual('true',call.call_args.kwargs['env']['SEPAY_PG_ENABLED'])
+
 
 if __name__=='__main__':unittest.main()

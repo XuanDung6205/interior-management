@@ -49,10 +49,12 @@ Trong terminal đã có `DB_PASSWORD` và JDK:
 
 ```powershell
 $env:PAYMENT_BANK_MODE = 'DEMO'
-python scripts/release.py run --database furniture_shop_dev --port 8080
+$env:APP_FRONTEND_URL = 'http://127.0.0.1:8086'
+$env:APP_BASE_URL = 'http://127.0.0.1:8086'
+python scripts/release.py run --database furniture_shop_dev --port 8086
 ```
 
-Mở `http://127.0.0.1:8080`. Nếu8080đang có ứng dụng khác, chọn `--port 8082`; không cần mở frontend5173. Dừng bằng Ctrl+C. Runner kiểm tra checksum, main class và tài nguyên trước khi chạy; chỉ chấp nhận DB demo/test và MariaDB loopback. Runner loại các biến `SPRING_*`, `SERVER_*` và tùy chọn JVM thừa kế, chỉ nạp config trong JAR và cố định datasource/schema-validation/bind-loopback bằng tham số ứng dụng không chứa secret. Biến cấu hình nghiệp vụ như `PAYMENT_BANK_MODE`, `COMMERCE_JOBS_ENABLED` và `ORDER_CONFIRMATION_TTL_SECONDS` vẫn dùng được.
+Trước đó, đặt `DB_PASSWORD` trong process environment; runner không tự đọc `.env`. Mở `http://127.0.0.1:8086`; giao diện React và API Spring Boot cùng được phục vụ từ JAR, không cần mở Vite ở cổng5173. MariaDB phải đang chạy và database demo/test đã được khởi tạo đủ schema trước đó; runner không tự migrate hoặc seed. Dừng bằng Ctrl+C. Runner kiểm tra checksum, main class và tài nguyên trước khi chạy; chỉ chấp nhận DB demo/test và MariaDB loopback. Runner loại các biến `SPRING_*`, `SERVER_*` và tùy chọn JVM thừa kế, chỉ nạp config trong JAR và cố định datasource/schema-validation/bind-loopback bằng tham số ứng dụng không chứa secret. Biến cấu hình nghiệp vụ như `PAYMENT_BANK_MODE`, `COMMERCE_JOBS_ENABLED` và `ORDER_CONFIRMATION_TTL_SECONDS` vẫn dùng được.
 
 Biến `PAYMENT_BANK_MODE=DEMO` chỉ dành DB cô lập và hiển thị chứng từ minh họa, không có chuyển tiền thật. Có thể giữ mặc định UNCONFIGURED để chỉ dùng COD. Jobs nền mặc định bật; `COMMERCE_JOBS_ENABLED=false` tắt lịch nhưng staff vẫn chạy batch có kiểm tra tại `/admin/operations`. Hạn COD mặc định24giờ, không sửa khi đóng gói.
 

@@ -6,7 +6,10 @@
 
 > Xem hướng dẫn từng bước chi tiết (gồm IntelliJ, HeidiSQL và cách xử lý lỗi thường gặp như trùng cổng `3306`): **[docs/HUONG_DAN_CHAY_DU_AN.md](docs/HUONG_DAN_CHAY_DU_AN.md)**.
 
-Yêu cầu: **Docker Desktop** (để chạy MariaDB 12.2 & Redis 7), **JDK 17+**, **Node 22+/24+**.
+Yêu cầu: **Docker Desktop** (để chạy MariaDB 12.2 & Redis 7), **JDK 17+**, **Node 22+/24+**; Windows `dev.ps1` cần thêm **Python 3.11+** để đóng gói frontend/backend chung.
+
+docker compose down
+docker compose up -d --build
 
 1. Tạo file `.env` từ mẫu (chỉ cần làm 1 lần trên mỗi máy):
    ```powershell
@@ -25,9 +28,9 @@ Yêu cầu: **Docker Desktop** (để chạy MariaDB 12.2 & Redis 7), **JDK 17+*
      ```
 
 Sau khi khởi chạy:
-- **Frontend (Vite):** `http://127.0.0.1:5173`
-- **Backend API:** `http://127.0.0.1:8080`
-- **Swagger UI (OpenAPI 3):** `http://127.0.0.1:8080/swagger-ui.html` *(JSON spec tại `/v3/api-docs`)*
+- **Windows (`dev.ps1`):** Frontend + Backend cùng origin tại `http://127.0.0.1:8086`
+- **macOS / Linux (`dev.sh`):** Frontend Vite tại `http://127.0.0.1:5173`, Backend API tại `http://127.0.0.1:8080`
+- **Swagger UI (OpenAPI 3):** Windows `http://127.0.0.1:8086/swagger-ui.html`; macOS / Linux `http://127.0.0.1:8080/swagger-ui.html` *(JSON spec tại `/v3/api-docs`)*
 - **Postman Collection:** [docs/api/nep-nha.postman_collection.json](docs/api/nep-nha.postman_collection.json) *(tự động lấy CSRF token, có sẵn test case thành công và lỗi 400/401/403/404/409)*
 - **Dữ liệu sẵn có (đồng nhất giữa mọi máy):** 90 sản phẩm / 270 SKU, ảnh nội thất, tồn kho ban đầu tại kho `MAIN`, banner trang chủ & gallery, 3 bài viết mẫu, 2 mã giảm giá (`NEPNHA10`, `CHAOBAN500K`), địa chỉ mẫu và 3 tài khoản dùng mật khẩu `DEMO_PASSWORD`:
   - `admin` (`ADMIN`)

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import VectorOperationsPanel from './features/operations/VectorOperationsPanel';
 
 const status = (overrides = {}) => ({ enabled: true, configured: true, model: 'gemini-embedding-001', dimensions: 768, batchSize: 5, intervalSeconds: 60, indexedProducts: 2, outbox: { pending: 3, retry: 1, sent: 2, dead: 0, leased: 0 }, deadEvents: [], ...overrides });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('vector operations', () => {
   it('does not call the server before staff requests status and blocks unconfigured work', async () => {
@@ -13,39 +13,48 @@ describe('vector operations', () => {
     expect(api.request).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Xem trạng thái vector' }));
     await screen.findByText(/Chưa bật dịch vụ vector/);
-    expect(screen.getByRole('button', { name: 'Xếp 25 sản phẩm đầu tiên' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Chạy một lượt reindex' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Lập chỉ mục lại toàn bộ sản phẩm' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Xếp 25 sản phẩm/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chạy một lượt reindex' })).not.toBeInTheDocument();
   });
-  it('queues bounded pages, advances only after confirmed response and runs one batch', async () => {
+  it('forces a full catalog reindex across every page and bounded batch', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let pages = 0, runs = 0, snapshots = 0;
     const api = { request: vi.fn(async (path, options) => {
-      if (path.endsWith('/reindex')) return { queued: 25, skipped: 0, nextAfterId: 31, hasMore: true };
-      if (path.endsWith('/run')) return { scanned: 5, indexed: 4, deleted: 0, retried: 1, failed: 0, skipped: 0 };
-      return status();
+      if (path.endsWith('/reindex')) {
+        pages++;
+        if (pages === 1) return { queued: 100, skipped: 0, nextAfterId: 100, hasMore: true };
+        return { queued: 4, skipped: 0, nextAfterId: 106, hasMore: false };
+      }
+      if (path.endsWith('/run')) {
+        runs++;
+        return { scanned: runs === 1 ? 5 : 1, indexed: runs === 1 ? 5 : 1, deleted: 0, retried: 0, failed: 0 };
+      }
+      snapshots++;
+      return status({ outbox: { pending: snapshots === 2 ? 1 : 0, retry: 0, sent: 106, dead: 0, leased: 0 } });
     }) };
     const user = userEvent.setup(); render(<VectorOperationsPanel api={api} />);
     await user.click(screen.getByRole('button', { name: 'Xem trạng thái vector' }));
-    await user.click(await screen.findByRole('button', { name: 'Xếp 25 sản phẩm đầu tiên' }));
-    expect(api.request).toHaveBeenCalledWith('/admin/operations/vector/reindex', { method: 'POST', body: { afterId: 0, limit: 25 } });
-    await user.click(await screen.findByRole('button', { name: 'Xếp tối đa 25 sản phẩm tiếp theo' }));
-    expect(api.request).toHaveBeenCalledWith('/admin/operations/vector/reindex', { method: 'POST', body: { afterId: 31, limit: 25 } });
-    await user.click(screen.getByRole('button', { name: 'Chạy một lượt reindex' }));
-    await screen.findByText('Đã lập chỉ mục: 4 · Thử lại: 1 · Lỗi: 0.');
+    await user.click(await screen.findByRole('button', { name: 'Lập chỉ mục lại toàn bộ sản phẩm' }));
+    await screen.findByText('Đã lưu vector: 6.');
+    expect(api.request).toHaveBeenCalledWith('/admin/operations/vector/reindex', {
+      method: 'POST', body: { afterId: 0, limit: 100, force: true },
+    });
+    expect(api.request).toHaveBeenCalledWith('/admin/operations/vector/reindex', {
+      method: 'POST', body: { afterId: 100, limit: 100, force: true },
+    });
     expect(api.request).toHaveBeenCalledWith('/admin/operations/vector/run', { method: 'POST', body: {} });
+    expect(runs).toBe(2);
+    expect(window.confirm).toHaveBeenCalled();
   });
-  it('retains the same page after lost response and never presents queued work as indexed', async () => {
-    const calls = [];
-    const api = { request: vi.fn(async (path, options) => {
-      if (path.endsWith('/reindex')) { calls.push(options.body); if (calls.length === 1) throw new Error('Mất kết nối'); return { queued: 0, skipped: 3, nextAfterId: 3, hasMore: false }; }
-      return status();
-    }) };
+  it('does not enqueue anything when full reindex is cancelled', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const api = { request: vi.fn().mockResolvedValue(status()) };
     const user = userEvent.setup(); render(<VectorOperationsPanel api={api} />);
     await user.click(screen.getByRole('button', { name: 'Xem trạng thái vector' }));
-    await user.click(await screen.findByRole('button', { name: 'Xếp 25 sản phẩm đầu tiên' }));
-    await screen.findByRole('alert');
-    await user.click(screen.getByRole('button', { name: 'Xếp 25 sản phẩm đầu tiên' }));
-    await screen.findByText('Đã xếp hàng: 0 · Bỏ qua: 3.');
-    expect(calls).toEqual([{ afterId: 0, limit: 25 }, { afterId: 0, limit: 25 }]);
-    expect(screen.queryByText(/Đã lập chỉ mục:/)).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Lập chỉ mục lại toàn bộ sản phẩm' }));
+    expect(api.request).toHaveBeenCalledTimes(1);
+    expect(api.request).toHaveBeenCalledWith('/admin/operations/vector');
   });
   it('requires a reason for DEAD retry and releases the form after definitive validation', async () => {
     let rejected = false;

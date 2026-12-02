@@ -99,7 +99,7 @@ it('opens the forgot-password form from the login page and returns the neutral c
 it('keeps the product grid in place while a category filter is loading', async () => {
   let finishFilter;
   const delayed = new Promise(resolve => { finishFilter = resolve; });
-  const filteredUrl = '/api/catalog/products?query=&category=demo-ghe-an&room=&sort=newest&page=0&size=12';
+  const filteredUrl = '/api/catalog/products?query=&category=demo-ghe-an&room=&page=0&size=12';
   const { user } = mount('/sale', { [`GET ${filteredUrl}`]: () => delayed });
   expect(await screen.findByRole('heading', { name: 'Ghế ăn Mộc An' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Ghế ăn' }));

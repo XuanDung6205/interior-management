@@ -67,12 +67,13 @@ def run_step(command, cwd):
         raise RuntimeError('Release build stopped because a build step failed.')
 
 
-def build(offline=False):
+def build(offline=False, skip_npm_install=False):
     java_command()
     npm = shutil.which('npm.cmd' if os.name == 'nt' else 'npm')
     if not npm:
         raise ValueError('Node/npm is required to build the React application.')
-    run_step([npm, 'ci', '--no-audit', '--no-fund'] + (['--offline'] if offline else []), ROOT / 'frontend')
+    if not skip_npm_install:
+        run_step([npm, 'ci', '--no-audit', '--no-fund'] + (['--offline'] if offline else []), ROOT / 'frontend')
     run_step([npm, 'run', 'build'], ROOT / 'frontend')
     wrapper = ROOT / ('mvnw.cmd' if os.name == 'nt' else 'mvnw')
     command = ([str(wrapper)] if os.name == 'nt' else ['sh', str(wrapper)])
@@ -141,6 +142,12 @@ def prepare_run(jar, database, port):
                '--spring.datasource.url=' + jdbc_url, '--spring.datasource.hikari.jdbc-url=' + jdbc_url,
                '--spring.jpa.hibernate.ddl-auto=validate', '--spring.sql.init.mode=never',
                '--server.address=127.0.0.1', '--server.port=' + str(port)]
+    vector_enabled = os.environ.get('VECTOR_ENABLED')
+    if vector_enabled is not None:
+        normalized_vector_enabled = vector_enabled.strip().lower()
+        if normalized_vector_enabled not in {'true', 'false'}:
+            raise ValueError('VECTOR_ENABLED must be true or false.')
+        command.append('--commerce.vector.enabled=' + normalized_vector_enabled)
     # No SQL initialization, migrations, seed or credential file is executed here.
     return command, env
 
@@ -150,6 +157,8 @@ def main():
     commands = parser.add_subparsers(dest='action', required=True)
     builder = commands.add_parser('build', help='Build React and package the executable commerce JAR.')
     builder.add_argument('--offline', action='store_true', help='Use only cached npm/Maven dependencies.')
+    builder.add_argument('--skip-npm-install', action='store_true',
+                         help='Reuse frontend/node_modules already installed for local development.')
     runner = commands.add_parser('run', help='Verify and run an already built JAR on a local demo/test DB.')
     runner.add_argument('--database', required=True)
     runner.add_argument('--port', type=int, default=8080)
@@ -157,7 +166,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.action == 'build':
-            build(args.offline)
+            build(args.offline, args.skip_npm_install)
             return 0
         command, env = prepare_run(args.jar, args.database, args.port)
         print(f'Starting the same-origin demo at http://127.0.0.1:{args.port}; database {args.database}.', flush=True)

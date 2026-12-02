@@ -50,7 +50,7 @@ public class CommerceSecurityConfiguration {
             ObjectMapper mapper,
             ObjectProvider<GoogleLoginSuccessHandler> googleLoginHandlers,
             OAuth2AuthorizedClientRepository authorizedClients,
-            @org.springframework.beans.factory.annotation.Value("${app.frontend-url:http://127.0.0.1:5173}") String frontendUrl) throws Exception {
+            @org.springframework.beans.factory.annotation.Value("${app.frontend-url:http://127.0.0.1:8080}") String frontendUrl) throws Exception {
         var provider=new DaoAuthenticationProvider(commerceUserDetailsService); // bắt lại reqquest username, password
         provider.setPasswordEncoder(commercePasswordEncoder);
         http.authenticationProvider(provider)
